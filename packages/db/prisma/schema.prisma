@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BiologicalSex {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  VERY_ACTIVE
+  ATHLETE
+}
+
+enum GoalType {
+  CUT
+  MAINTAIN
+  BULK
+}
+
+enum DietPreference {
+  VEGAN
+  VEGETARIAN
+  EGGETARIAN
+  NON_VEGETARIAN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+  dateOfBirth   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile          UserProfile?
+  weightLogs       WeightLog[]
+  bodyMeasurements BodyMeasurement[]
+  waterLogs        WaterLog[]
+  sleepLogs        SleepLog[]
+}
+
+model UserProfile {
+  id               String         @id @default(cuid())
+  userId           String         @unique
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sex              BiologicalSex?
+  heightCm         Float?
+  startingWeightKg Float?
+  targetWeightKg   Float?
+  activityLevel    ActivityLevel  @default(MODERATE)
+  goal             GoalType       @default(MAINTAIN)
+  weeklyRateKg     Float?
+  dietPreference   DietPreference @default(NON_VEGETARIAN)
+  allergies        String[]       @default([])
+  dislikedFoods    String[]       @default([])
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model WeightLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weightKg Float
+  loggedAt DateTime @default(now())
+  note     String?
+
+  @@index([userId, loggedAt])
+}
+
+model BodyMeasurement {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  measuredAt     DateTime @default(now())
+  waistCm        Float?
+  neckCm         Float?
+  hipCm          Float?
+  chestCm        Float?
+  leftArmCm      Float?
+  rightArmCm     Float?
+  leftForearmCm  Float?
+  rightForearmCm Float?
+  leftThighCm    Float?
+  rightThighCm   Float?
+  leftCalfCm     Float?
+  rightCalfCm    Float?
+
+  @@index([userId, measuredAt])
+}
+
+model WaterLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountMl Int
+  loggedAt DateTime @default(now())
+
+  @@index([userId, loggedAt])
+}
+
+model SleepLog {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date            DateTime
+  durationMinutes Int
+  quality         Int?
+  bedtime         DateTime?
+  wakeTime        DateTime?
+
+  @@index([userId, date])
+}
