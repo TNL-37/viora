@@ -1,0 +1,16 @@
+{
+  "name": "viora",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web",
+    "lint": "npm exec --workspace=apps/web -- eslint . --max-warnings 0",
+    "typecheck": "npm exec --workspace=apps/web -- tsc --noEmit",
+    "test": "npm run test --workspaces --if-present"
+  }
+}
