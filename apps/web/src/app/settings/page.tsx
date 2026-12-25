@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { auth, signOut } from "@/auth";
+import { auth } from "@/auth";
 import { prisma } from "@viora/db";
-import { Button } from "@/components/ui/button";
+import { AppNav } from "@/components/app-nav";
 import {
   ProfileForm,
   type ProfileFormInitialValues,
@@ -80,47 +79,20 @@ export default async function SettingsPage({
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
-        <div className="space-y-1.5">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-viora-emerald">
-            VIORA &middot; Profile Settings
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Profile &amp; Targets
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Update metrics, training preferences, dietary rules, or recovery
-            targets. Changes recalculate live before saving.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/"
-            className="inline-flex h-8 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            Home
-          </Link>
-          <form
-            action={async () => {
-              "use server";
-              await signOut({ redirectTo: "/" });
-            }}
-          >
-            <Button type="submit" variant="outline" size="sm">
-              Sign out
-            </Button>
-          </form>
-        </div>
-      </header>
+      <AppNav
+        active="settings"
+        eyebrow="VIORA · Profile Settings"
+        title="Profile & Targets"
+        description="Update metrics, training preferences, dietary rules, or recovery targets. Changes recalculate live before saving."
+      />
 
       {showWelcome ? (
         <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-viora-emerald/40 bg-viora-emerald/10 px-4 py-3 text-sm text-viora-emerald">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Onboarding complete. Your profile and starting baseline are saved to
-            Neon - the full dashboard lands on Day 7, and you can adjust any
-            target below anytime.
+            Neon &mdash; jump into Daily Logs or Measurements anytime above, or
+            adjust any target below.
           </span>
         </div>
       ) : showSaved ? (
