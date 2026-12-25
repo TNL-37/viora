@@ -1,6 +1,15 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -14,11 +23,18 @@ import {
   Target,
   Utensils,
 } from "lucide-react";
+import { SaveStatus } from "@/components/save-status";
 import { Button } from "@/components/ui/button";
 import {
   saveProfileAction,
   type SaveProfileMode,
 } from "@/app/actions/profile";
+import {
+  readStoredDraft,
+  removeStoredDraft,
+  useAutoSave,
+  writeStoredDraft,
+} from "@/lib/use-auto-save";
 import {
   ACTIVITY_LEVELS,
   ACTIVITY_META,
@@ -41,6 +57,7 @@ import {
   mlToOz,
   ozToMl,
   parseTagList,
+  profileInputSchema,
   roundTo,
   type ActivityLevelValue,
   type BiologicalSexValue,
@@ -48,6 +65,7 @@ import {
   type EquipmentTypeValue,
   type ExperienceLevelValue,
   type GoalTypeValue,
+  type ProfileInput,
   type UnitSystemValue,
 } from "@/lib/onboarding";
 
@@ -92,8 +110,42 @@ export interface ProfileFormInitialValues {
 
 interface ProfileFormProps {
   mode: SaveProfileMode;
+  userId?: string;
   initial: ProfileFormInitialValues;
   todayIso: string;
+}
+
+interface OnboardingDraft {
+  unit: UnitSystemValue;
+  name: string;
+  username: string;
+  dateOfBirth: string;
+  sex: BiologicalSexValue | "";
+  customTimezone: string;
+  heightCmText: string;
+  heightFtText: string;
+  heightInText: string;
+  currentWeightText: string;
+  targetWeightText: string;
+  activityLevel: ActivityLevelValue;
+  goal: GoalTypeValue;
+  weeklyRateText: string;
+  experienceLevel: ExperienceLevelValue | "";
+  trainingDaysText: string;
+  equipment: EquipmentTypeValue | "";
+  injuriesText: string;
+  medicalNotes: string;
+  dietPreference: DietPreferenceValue;
+  allergiesText: string;
+  dislikedFoodsText: string;
+  cuisineText: string;
+  mealsPerDayText: string;
+  maxCookMinutesText: string;
+  targetSleepText: string;
+  customWaterText: string;
+  waistText: string;
+  neckText: string;
+  hipText: string;
 }
 
 function parsePositiveFloat(raw: string): number | null {
@@ -123,7 +175,7 @@ function convertField(
   return String(roundTo(converter(parsed), decimals));
 }
 
-export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
+export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -427,23 +479,89 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
         ? `${Math.round(mlToOz(preview.suggestedWaterMl))} fl oz`
         : `${preview.suggestedWaterMl} ml`;
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-    setFieldErrors({});
+  const draftOwner = userId || "current";
+  const settingsDraftKey = `viora:draft:${draftOwner}:settings`;
+  const onboardingDraftKey = `viora:draft:${draftOwner}:onboarding`;
 
+  const draftSnapshot = useMemo<OnboardingDraft>(
+    () => ({
+      unit,
+      name,
+      username,
+      dateOfBirth,
+      sex,
+      customTimezone,
+      heightCmText,
+      heightFtText,
+      heightInText,
+      currentWeightText,
+      targetWeightText,
+      activityLevel,
+      goal,
+      weeklyRateText,
+      experienceLevel,
+      trainingDaysText,
+      equipment,
+      injuriesText,
+      medicalNotes,
+      dietPreference,
+      allergiesText,
+      dislikedFoodsText,
+      cuisineText,
+      mealsPerDayText,
+      maxCookMinutesText,
+      targetSleepText,
+      customWaterText,
+      waistText,
+      neckText,
+      hipText,
+    }),
+    [
+      unit,
+      name,
+      username,
+      dateOfBirth,
+      sex,
+      customTimezone,
+      heightCmText,
+      heightFtText,
+      heightInText,
+      currentWeightText,
+      targetWeightText,
+      activityLevel,
+      goal,
+      weeklyRateText,
+      experienceLevel,
+      trainingDaysText,
+      equipment,
+      injuriesText,
+      medicalNotes,
+      dietPreference,
+      allergiesText,
+      dislikedFoodsText,
+      cuisineText,
+      mealsPerDayText,
+      maxCookMinutesText,
+      targetSleepText,
+      customWaterText,
+      waistText,
+      neckText,
+      hipText,
+    ],
+  );
+
+  const rawPayload = useMemo(() => {
     const cleanedUsername = username.trim().replace(/^@+/, "");
-
-    const payload = {
+    return {
       name: name.trim(),
       username: cleanedUsername ? cleanedUsername.toLowerCase() : null,
       dateOfBirth: dateOfBirth.trim(),
       sex,
       unitSystem: unit,
       timezone: effectiveTimezone,
-      heightCm: canonical.heightCm ?? NaN,
-      startingWeightKg: canonical.startingWeightKg ?? NaN,
-      targetWeightKg: canonical.targetWeightKg ?? NaN,
+      heightCm: canonical.heightCm,
+      startingWeightKg: canonical.startingWeightKg,
+      targetWeightKg: canonical.targetWeightKg,
       activityLevel,
       goal,
       weeklyRateKg: canonical.weeklyRateKg ?? 0,
@@ -464,6 +582,365 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
       neckCm: canonical.neckCm,
       hipCm: canonical.hipCm,
     };
+  }, [
+    name,
+    username,
+    dateOfBirth,
+    sex,
+    unit,
+    effectiveTimezone,
+    canonical,
+    activityLevel,
+    goal,
+    experienceLevel,
+    trainingDaysText,
+    equipment,
+    injuriesText,
+    medicalNotes,
+    dietPreference,
+    allergiesText,
+    dislikedFoodsText,
+    cuisineText,
+    mealsPerDayText,
+    maxCookMinutesText,
+    targetSleepText,
+  ]);
+
+  const rawPayloadJson = useMemo(() => JSON.stringify(rawPayload), [rawPayload]);
+  const draftJson = useMemo(() => JSON.stringify(draftSnapshot), [draftSnapshot]);
+
+  const applyCanonicalDraft = useCallback((d: ProfileInput) => {
+    const isImp = d.unitSystem === "IMPERIAL";
+    const ftIn = cmToFtIn(d.heightCm);
+    setUnit(d.unitSystem);
+    setName(d.name);
+    setUsername(d.username ?? "");
+    setDateOfBirth(d.dateOfBirth);
+    setSex(d.sex);
+    setCustomTimezone(d.timezone);
+    setHeightCmText(formatNum(d.heightCm, 1));
+    setHeightFtText(String(ftIn.feet));
+    setHeightInText(String(ftIn.inches));
+    setCurrentWeightText(formatNum(isImp ? kgToLb(d.startingWeightKg) : d.startingWeightKg, 1));
+    setTargetWeightText(formatNum(isImp ? kgToLb(d.targetWeightKg) : d.targetWeightKg, 1));
+    setActivityLevel(d.activityLevel);
+    setGoal(d.goal);
+    setWeeklyRateText(formatNum(isImp ? kgToLb(d.weeklyRateKg) : d.weeklyRateKg, isImp ? 1 : 2));
+    setExperienceLevel(d.experienceLevel ?? "");
+    setTrainingDaysText(d.trainingDaysPerWeek !== null ? String(d.trainingDaysPerWeek) : "");
+    setEquipment(d.equipment ?? "");
+    setInjuriesText(d.injuries.join(", "));
+    setMedicalNotes(d.medicalNotes ?? "");
+    setDietPreference(d.dietPreference);
+    setAllergiesText(d.allergies.join(", "));
+    setDislikedFoodsText(d.dislikedFoods.join(", "));
+    setCuisineText(d.cuisinePreferences.join(", "));
+    setMealsPerDayText(d.mealsPerDay !== null ? String(d.mealsPerDay) : "");
+    setMaxCookMinutesText(d.maxCookMinutes !== null ? String(d.maxCookMinutes) : "");
+    setTargetSleepText(d.targetSleepHours !== null ? formatNum(d.targetSleepHours, 1) : "");
+    setCustomWaterText(
+      d.customWaterMl !== null ? formatNum(isImp ? mlToOz(d.customWaterMl) : d.customWaterMl, 0) : "",
+    );
+    setWaistText(d.waistCm !== null ? formatNum(isImp ? cmToIn(d.waistCm) : d.waistCm, 1) : "");
+    setNeckText(d.neckCm !== null ? formatNum(isImp ? cmToIn(d.neckCm) : d.neckCm, 1) : "");
+    setHipText(d.hipCm !== null ? formatNum(isImp ? cmToIn(d.hipCm) : d.hipCm, 1) : "");
+  }, []);
+
+  const applyOnboardingDraft = useCallback((d: OnboardingDraft) => {
+    setUnit(d.unit);
+    setName(d.name);
+    setUsername(d.username);
+    setDateOfBirth(d.dateOfBirth);
+    setSex(d.sex);
+    setCustomTimezone(d.customTimezone);
+    setHeightCmText(d.heightCmText);
+    setHeightFtText(d.heightFtText);
+    setHeightInText(d.heightInText);
+    setCurrentWeightText(d.currentWeightText);
+    setTargetWeightText(d.targetWeightText);
+    setActivityLevel(d.activityLevel);
+    setGoal(d.goal);
+    setWeeklyRateText(d.weeklyRateText);
+    setExperienceLevel(d.experienceLevel);
+    setTrainingDaysText(d.trainingDaysText);
+    setEquipment(d.equipment);
+    setInjuriesText(d.injuriesText);
+    setMedicalNotes(d.medicalNotes);
+    setDietPreference(d.dietPreference);
+    setAllergiesText(d.allergiesText);
+    setDislikedFoodsText(d.dislikedFoodsText);
+    setCuisineText(d.cuisineText);
+    setMealsPerDayText(d.mealsPerDayText);
+    setMaxCookMinutesText(d.maxCookMinutesText);
+    setTargetSleepText(d.targetSleepText);
+    setCustomWaterText(d.customWaterText);
+    setWaistText(d.waistText);
+    setNeckText(d.neckText);
+    setHipText(d.hipText);
+  }, []);
+
+  const saveProfileFn = useCallback(async (payload: ProfileInput) => {
+    const result = await saveProfileAction(payload, "settings");
+    if (!result.ok) {
+      return result;
+    }
+    return { ok: true as const, data: result.redirectTo };
+  }, []);
+
+  const profileAutoSave = useAutoSave<ProfileInput, string>({
+    saveFn: saveProfileFn,
+    onSaved: () => {
+      setErrorMessage(null);
+      setFieldErrors({});
+    },
+    onError: (err, errors) => {
+      setErrorMessage(err);
+      if (errors) setFieldErrors(errors);
+    },
+    debounceMs: 700,
+    syncScope: "profile",
+    draftKey: mode === "settings" ? settingsDraftKey : undefined,
+  });
+
+  const hydratedRef = useRef(false);
+  const lastSeenSigRef = useRef<string | null>(null);
+  const skipNextAutoSaveRef = useRef(false);
+  const prevInitialSigRef = useRef<string | null>(null);
+  const [onboardingDraftSavedAt, setOnboardingDraftSavedAt] = useState<number | null>(null);
+
+  const initialSig = useMemo(() => JSON.stringify(initial), [initial]);
+  const initialCanonicalJson = useMemo(() => {
+    const cleanedUsername = initial.username.trim().replace(/^@+/, "");
+    return JSON.stringify({
+      name: initial.name.trim(),
+      username: cleanedUsername ? cleanedUsername.toLowerCase() : null,
+      dateOfBirth: initial.dateOfBirth.trim(),
+      sex: initial.sex,
+      unitSystem: initial.unitSystem,
+      timezone: initial.hasSavedTimezone ? initial.timezone : effectiveTimezone,
+      heightCm: initial.heightCm,
+      startingWeightKg: initial.startingWeightKg,
+      targetWeightKg: initial.targetWeightKg,
+      activityLevel: initial.activityLevel,
+      goal: initial.goal,
+      weeklyRateKg: initial.goal === "MAINTAIN" ? 0 : (initial.weeklyRateKg ?? 0),
+      experienceLevel: initial.experienceLevel || null,
+      trainingDaysPerWeek: initial.trainingDaysPerWeek,
+      equipment: initial.equipment || null,
+      injuries: initial.injuries,
+      medicalNotes: initial.medicalNotes.trim() || null,
+      dietPreference: initial.dietPreference,
+      allergies: initial.allergies,
+      dislikedFoods: initial.dislikedFoods,
+      cuisinePreferences: initial.cuisinePreferences,
+      mealsPerDay: initial.mealsPerDay,
+      maxCookMinutes: initial.maxCookMinutes,
+      targetSleepHours: initial.targetSleepHours,
+      customWaterMl: initial.customWaterMl,
+      waistCm: initial.waistCm,
+      neckCm: initial.neckCm,
+      hipCm: initial.hipCm,
+    });
+  }, [initial, effectiveTimezone]);
+
+  const applyInitialSnapshot = useCallback((d: ProfileFormInitialValues) => {
+    const isImp = d.unitSystem === "IMPERIAL";
+    const ftIn = d.heightCm !== null ? cmToFtIn(d.heightCm) : null;
+    setUnit(d.unitSystem);
+    setName(d.name);
+    setUsername(d.username);
+    setDateOfBirth(d.dateOfBirth);
+    setSex(d.sex);
+    setCustomTimezone(d.hasSavedTimezone ? d.timezone : "");
+    setHeightCmText(d.heightCm !== null ? formatNum(d.heightCm, 1) : "");
+    setHeightFtText(ftIn ? String(ftIn.feet) : "");
+    setHeightInText(ftIn ? String(ftIn.inches) : "");
+    setCurrentWeightText(
+      d.startingWeightKg !== null
+        ? formatNum(isImp ? kgToLb(d.startingWeightKg) : d.startingWeightKg, 1)
+        : "",
+    );
+    setTargetWeightText(
+      d.targetWeightKg !== null
+        ? formatNum(isImp ? kgToLb(d.targetWeightKg) : d.targetWeightKg, 1)
+        : "",
+    );
+    setActivityLevel(d.activityLevel);
+    setGoal(d.goal);
+    setWeeklyRateText(
+      d.weeklyRateKg !== null
+        ? formatNum(isImp ? kgToLb(d.weeklyRateKg) : d.weeklyRateKg, isImp ? 1 : 2)
+        : "",
+    );
+    setExperienceLevel(d.experienceLevel);
+    setTrainingDaysText(
+      d.trainingDaysPerWeek !== null ? String(d.trainingDaysPerWeek) : "",
+    );
+    setEquipment(d.equipment);
+    setInjuriesText(d.injuries.join(", "));
+    setMedicalNotes(d.medicalNotes);
+    setDietPreference(d.dietPreference);
+    setAllergiesText(d.allergies.join(", "));
+    setDislikedFoodsText(d.dislikedFoods.join(", "));
+    setCuisineText(d.cuisinePreferences.join(", "));
+    setMealsPerDayText(d.mealsPerDay !== null ? String(d.mealsPerDay) : "");
+    setMaxCookMinutesText(
+      d.maxCookMinutes !== null ? String(d.maxCookMinutes) : "",
+    );
+    setTargetSleepText(
+      d.targetSleepHours !== null ? formatNum(d.targetSleepHours, 1) : "",
+    );
+    setCustomWaterText(
+      d.customWaterMl !== null
+        ? formatNum(isImp ? mlToOz(d.customWaterMl) : d.customWaterMl, 0)
+        : "",
+    );
+    setWaistText(
+      d.waistCm !== null ? formatNum(isImp ? cmToIn(d.waistCm) : d.waistCm, 1) : "",
+    );
+    setNeckText(
+      d.neckCm !== null ? formatNum(isImp ? cmToIn(d.neckCm) : d.neckCm, 1) : "",
+    );
+    setHipText(
+      d.hipCm !== null ? formatNum(isImp ? cmToIn(d.hipCm) : d.hipCm, 1) : "",
+    );
+  }, []);
+
+  // Hydrate any offline/unsaved draft once on mount (async timer keeps React 19 happy)
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    const t = setTimeout(() => {
+      hydratedRef.current = true;
+      if (mode === "settings") {
+        prevInitialSigRef.current = initialSig;
+        lastSeenSigRef.current = rawPayloadJson;
+        const draft = readStoredDraft<ProfileInput>(settingsDraftKey);
+        if (draft) {
+          const check = profileInputSchema.safeParse(draft);
+          if (check.success) {
+            applyCanonicalDraft(check.data);
+            profileAutoSave.schedule(check.data, 400);
+          } else {
+            removeStoredDraft(settingsDraftKey);
+          }
+        }
+      } else {
+        lastSeenSigRef.current = draftJson;
+        const draft = readStoredDraft<OnboardingDraft>(onboardingDraftKey);
+        if (draft && typeof draft.name === "string") {
+          applyOnboardingDraft(draft);
+          setOnboardingDraftSavedAt(Date.now());
+        }
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [
+    applyCanonicalDraft,
+    applyOnboardingDraft,
+    draftJson,
+    initialSig,
+    mode,
+    onboardingDraftKey,
+    profileAutoSave,
+    rawPayloadJson,
+    settingsDraftKey,
+  ]);
+
+  // Settings mode: pull updates saved in another tab/device when idle
+  useEffect(() => {
+    if (mode !== "settings") return;
+    const t = setTimeout(() => {
+      if (!hydratedRef.current) return;
+      if (prevInitialSigRef.current === initialSig) return;
+      if (
+        profileAutoSave.hasUnsaved ||
+        profileAutoSave.pendingHint !== null ||
+        profileAutoSave.status === "saving" ||
+        profileAutoSave.status === "pending"
+      ) {
+        return;
+      }
+      prevInitialSigRef.current = initialSig;
+      if (initialCanonicalJson === rawPayloadJson) return;
+      skipNextAutoSaveRef.current = true;
+      applyInitialSnapshot(initial);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [
+    applyInitialSnapshot,
+    initial,
+    initialCanonicalJson,
+    initialSig,
+    mode,
+    profileAutoSave,
+    rawPayloadJson,
+  ]);
+
+  // Settings mode: auto-save every valid change silently without a Save button
+  useEffect(() => {
+    if (mode !== "settings") return;
+    const t = setTimeout(() => {
+      if (!hydratedRef.current) return;
+      if (skipNextAutoSaveRef.current) {
+        skipNextAutoSaveRef.current = false;
+        lastSeenSigRef.current = rawPayloadJson;
+        return;
+      }
+      if (lastSeenSigRef.current === rawPayloadJson) return;
+      lastSeenSigRef.current = rawPayloadJson;
+
+      const parsed = profileInputSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        const nextFieldErrors: Record<string, string> = {};
+        for (const issue of parsed.error.issues) {
+          const key = issue.path[0];
+          if (key !== undefined && !nextFieldErrors[String(key)]) {
+            nextFieldErrors[String(key)] = issue.message;
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+        const firstMsg = parsed.error.issues[0]?.message ?? "Finish editing to sync";
+        profileAutoSave.cancel();
+        profileAutoSave.setHint(firstMsg);
+        return;
+      }
+
+      setErrorMessage(null);
+      setFieldErrors({});
+      profileAutoSave.schedule(parsed.data);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [mode, profileAutoSave, rawPayload, rawPayloadJson]);
+
+  // Onboarding mode: auto-save local draft so refreshes never lose progress
+  useEffect(() => {
+    if (mode !== "onboarding") return;
+    const t = setTimeout(() => {
+      if (!hydratedRef.current) return;
+      if (lastSeenSigRef.current === draftJson) return;
+      lastSeenSigRef.current = draftJson;
+      writeStoredDraft(onboardingDraftKey, draftSnapshot);
+      setOnboardingDraftSavedAt(Date.now());
+    }, 300);
+    return () => clearTimeout(t);
+  }, [draftJson, draftSnapshot, mode, onboardingDraftKey]);
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (mode === "settings") {
+      void profileAutoSave.flush();
+      return;
+    }
+
+    setErrorMessage(null);
+    setFieldErrors({});
+
+    const payload = {
+      ...rawPayload,
+      heightCm: rawPayload.heightCm ?? NaN,
+      startingWeightKg: rawPayload.startingWeightKg ?? NaN,
+      targetWeightKg: rawPayload.targetWeightKg ?? NaN,
+    };
 
     startTransition(async () => {
       const result = await saveProfileAction(payload, mode);
@@ -472,6 +949,7 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
         return;
       }
+      removeStoredDraft(onboardingDraftKey);
       router.push(result.redirectTo);
     });
   }
@@ -1198,9 +1676,15 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
           </section>
         ) : (
           <p className="rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs text-muted-foreground">
-            Tape measurements and body-fat trends will be managed in{" "}
-            <code className="text-foreground">/measurements</code> once that
-            module lands on Day 9.
+            Tape measurements, U.S. Navy body-fat %, FFMI, and symmetry trends
+            are live in{" "}
+            <Link
+              href="/measurements"
+              className="font-medium text-viora-emerald underline underline-offset-2 hover:text-foreground"
+            >
+              /measurements
+            </Link>{" "}
+            with auto-save enabled.
           </p>
         )}
 
@@ -1208,23 +1692,43 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
           <p className="text-[11px] text-muted-foreground">
             Calculations are educational fitness estimates, not medical advice.
           </p>
-          <Button
-            type="submit"
-            disabled={isPending}
-            className="h-11 min-w-[200px] gap-2 px-6"
-          >
-            {isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving profile...
-              </>
-            ) : (
-              <>
-                {mode === "onboarding" ? "Complete setup" : "Save changes"}
-                <ArrowRight className="h-4 w-4" />
-              </>
-            )}
-          </Button>
+          {mode === "settings" ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SaveStatus
+                status={profileAutoSave.status}
+                lastSavedAt={profileAutoSave.lastSavedAt}
+                error={profileAutoSave.error}
+                pendingHint={profileAutoSave.pendingHint}
+                onRetry={() => void profileAutoSave.retry()}
+                idleLabel="All changes saved automatically"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <SaveStatus
+                status={onboardingDraftSavedAt !== null ? "saved" : "idle"}
+                lastSavedAt={onboardingDraftSavedAt}
+                idleLabel="Draft saves locally"
+              />
+              <Button
+                type="submit"
+                disabled={isPending}
+                className="h-11 min-w-[200px] gap-2 px-6"
+              >
+                {isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Completing setup...
+                  </>
+                ) : (
+                  <>
+                    Complete setup
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1237,9 +1741,20 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
               Live Preview
             </h2>
           </div>
-          <span className="rounded-full border border-viora-emerald/30 bg-viora-emerald/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-viora-emerald">
-            Real-time
-          </span>
+          {mode === "settings" ? (
+            <SaveStatus
+              status={profileAutoSave.status}
+              lastSavedAt={profileAutoSave.lastSavedAt}
+              error={profileAutoSave.error}
+              pendingHint={profileAutoSave.pendingHint}
+              onRetry={() => void profileAutoSave.retry()}
+              idleLabel="Auto-sync"
+            />
+          ) : (
+            <span className="rounded-full border border-viora-emerald/30 bg-viora-emerald/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-viora-emerald">
+              Real-time
+            </span>
+          )}
         </div>
 
         {/* Hero Calorie Target */}
@@ -1429,7 +1944,7 @@ export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
         ) : null}
 
         <p className="text-[10px] leading-relaxed text-muted-foreground">
-          Mifflin-St Jeor baseline BMR &middot; switches to adaptive TDEE on Day
+          Mifflin-St Jeor baseline BMR &middot; switches to adaptive TDEE
           6 as weight and food logs accumulate.
           {preview.ageYears !== null ? ` Age: ${preview.ageYears}.` : ""}
         </p>

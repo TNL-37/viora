@@ -197,6 +197,9 @@ export async function saveProfileAction(
   revalidatePath("/");
   revalidatePath("/onboarding");
   revalidatePath("/settings");
+  revalidatePath("/logs");
+  revalidatePath("/measurements");
+  revalidatePath("/dashboard");
 
   return {
     ok: true,

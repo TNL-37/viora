@@ -102,7 +102,7 @@ export default async function SettingsPage({
         </div>
       ) : null}
 
-      <ProfileForm mode="settings" initial={initial} todayIso={todayIso} />
+      <ProfileForm mode="settings" userId={userId} initial={initial} todayIso={todayIso} />
     </main>
   );
 }

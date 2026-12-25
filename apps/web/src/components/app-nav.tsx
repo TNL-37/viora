@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Activity, Ruler, Settings } from "lucide-react";
 import { signOut } from "@/auth";
+import { NavSyncBadge } from "@/components/nav-sync-badge";
 import { Button } from "@/components/ui/button";
 
 export type AppNavSection = "logs" | "measurements" | "settings";
@@ -37,7 +38,8 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
           <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <NavSyncBadge />
           <Link
             href="/"
             className="inline-flex h-8 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { SyncProvider } from "@/components/sync-provider";
 import "./globals.css";
 
 const inter = Inter({
@@ -13,7 +14,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VIORA — AI Fitness & Health Intelligence",
+  title: "VIORA \u2014 AI Fitness & Health Intelligence",
   description:
     "Data-driven fitness platform combining adaptive TDEE, readiness modeling, confidence-aware nutrition tracking, and explainable AI coaching.",
 };
@@ -29,7 +30,7 @@ export default function RootLayout({
       className={`dark ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        {children}
+        <SyncProvider>{children}</SyncProvider>
       </body>
     </html>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,11 +10,13 @@ import {
   HeartPulse,
   Moon,
   Plus,
+  RotateCcw,
   Scale,
   Sparkles,
   Trash2,
+  Undo2,
 } from "lucide-react";
-import { lbToKg, ozToMl, roundTo } from "@viora/engine";
+import { kgToLb, lbToKg, ozToMl, roundTo } from "@viora/engine";
 import {
   deleteDailyCheckInAction,
   deleteSleepLogAction,
@@ -23,8 +25,12 @@ import {
   logSleepAction,
   logWaterAction,
   logWeightAction,
+  updateSleepLogAction,
+  updateWeightLogAction,
   upsertDailyCheckInAction,
 } from "@/app/actions/logging";
+import { SaveStatus } from "@/components/save-status";
+import { useSync } from "@/components/sync-provider";
 import { Button } from "@/components/ui/button";
 import { WeightTrendChart } from "@/components/weight-trend-chart";
 import {
@@ -37,8 +43,34 @@ import {
   formatWeightDisplay,
 } from "@/lib/logging";
 import type { LogsPageData } from "@/lib/logging-queries";
+import {
+  readStoredDraft,
+  removeStoredDraft,
+  useAutoSave,
+  writeStoredDraft,
+} from "@/lib/use-auto-save";
 
-type Feedback = { kind: "ok" | "error"; text: string } | null;
+type Feedback = { kind: "ok" | "error"; text: string; undoId?: string } | null;
+
+interface WeightPayload {
+  weightKg: number;
+  loggedDate: string;
+  note: string | null;
+}
+
+interface SleepPayload {
+  date: string;
+  durationMinutes: number;
+  quality: number | null;
+}
+
+interface CheckInPayload {
+  date: string;
+  energy: number;
+  soreness: number;
+  stress: number;
+  note: string | null;
+}
 
 const READINESS_STYLES = {
   PEAK: {
@@ -89,23 +121,44 @@ function parseFiniteNumber(raw: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-function StatusBanner({ feedback }: { feedback: Feedback }) {
+function StatusBanner({
+  feedback,
+  onUndo,
+  undoDisabled,
+}: {
+  feedback: Feedback;
+  onUndo?: (id: string) => void;
+  undoDisabled?: boolean;
+}) {
   if (!feedback) return null;
   const isOk = feedback.kind === "ok";
   return (
     <div
-      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
         isOk
           ? "border-viora-emerald/40 bg-viora-emerald/10 text-viora-emerald"
           : "border-viora-coral/40 bg-viora-coral/10 text-viora-coral"
       }`}
     >
-      {isOk ? (
-        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      ) : (
-        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      )}
-      <span>{feedback.text}</span>
+      <div className="flex items-start gap-2">
+        {isOk ? (
+          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        ) : (
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        )}
+        <span>{feedback.text}</span>
+      </div>
+      {feedback.undoId && onUndo ? (
+        <button
+          type="button"
+          disabled={undoDisabled}
+          onClick={() => onUndo(feedback.undoId!)}
+          className="inline-flex shrink-0 items-center gap-1 rounded border border-current/30 px-2 py-0.5 font-mono text-[10px] hover:bg-background/40 disabled:opacity-50"
+        >
+          <Undo2 className="h-3 w-3" />
+          Undo
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -132,7 +185,8 @@ function RatingScale({
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-foreground">{label}</span>
         <span className="font-mono text-muted-foreground">
-          {value}/5 &middot; {value <= 2 ? lowLabel : value >= 4 ? highLabel : "Moderate"}
+          {value}/5 &middot;{" "}
+          {value <= 2 ? lowLabel : value >= 4 ? highLabel : "Moderate"}
         </span>
       </div>
       <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={label}>
@@ -165,35 +219,97 @@ function RatingScale({
 
 export function LogsWorkspace({ data }: { data: LogsPageData }) {
   const { profile, todayIso } = data;
+  const { notifySync } = useSync();
   const unitSystem = profile.unitSystem;
   const weightUnitLabel = unitSystem === "IMPERIAL" ? "lb" : "kg";
   const waterUnitLabel = unitSystem === "IMPERIAL" ? "fl oz" : "ml";
+  const userPrefix = `viora:draft:${profile.userId}`;
+  const waterDraftKey = `${userPrefix}:water-custom`;
+  const weightDraftKey = `${userPrefix}:weight`;
+  const sleepDraftKey = `${userPrefix}:sleep`;
+  const checkInDraftKey = `${userPrefix}:checkin`;
 
-  // Weight state
+  // Weight state (auto-save + in-place update to avoid duplicate rows)
   const [weightValue, setWeightValue] = useState("");
   const [weightDate, setWeightDate] = useState(todayIso);
   const [weightNote, setWeightNote] = useState("");
+  const [activeWeightId, setActiveWeightId] = useState<string | null>(null);
+  const activeWeightIdRef = useRef<string | null>(null);
+  const weightEpochRef = useRef(0);
   const [weightFeedback, setWeightFeedback] = useState<Feedback>(null);
   const [deletingWeightId, setDeletingWeightId] = useState<string | null>(null);
-  const [isWeightPending, startWeightTransition] = useTransition();
+  const [isWeightDeleting, startWeightDelete] = useTransition();
 
-  // Water state
+  const saveWeightFn = useCallback(async (payload: WeightPayload) => {
+    const epoch = weightEpochRef.current;
+    const existingId = activeWeightIdRef.current;
+    const res = existingId
+      ? await updateWeightLogAction({ id: existingId, ...payload })
+      : await logWeightAction(payload);
+    if (!res.ok) return res;
+    if (epoch !== weightEpochRef.current) {
+      return { ok: true as const, data: undefined };
+    }
+    activeWeightIdRef.current = res.id;
+    return { ok: true as const, data: res.id };
+  }, []);
+
+  const weightAutoSave = useAutoSave<WeightPayload, string>({
+    saveFn: saveWeightFn,
+    onSaved: (id) => {
+      if (id) setActiveWeightId(id);
+      setWeightFeedback(null);
+    },
+    debounceMs: 750,
+    syncScope: "weight",
+    draftKey: weightDraftKey,
+  });
+
+  // Water state (1-tap presets instant + Undo; custom draft remembered)
   const [waterCustom, setWaterCustom] = useState("");
   const [waterDate, setWaterDate] = useState(todayIso);
   const [waterFeedback, setWaterFeedback] = useState<Feedback>(null);
   const [deletingWaterId, setDeletingWaterId] = useState<string | null>(null);
   const [isWaterPending, startWaterTransition] = useTransition();
 
-  // Sleep state
+  // Sleep state (auto-save once user touches a field or preset)
   const [sleepDate, setSleepDate] = useState(todayIso);
   const [sleepHours, setSleepHours] = useState("7");
   const [sleepMinutes, setSleepMinutes] = useState("30");
   const [sleepQuality, setSleepQuality] = useState<number | null>(null);
+  const [activeSleepId, setActiveSleepId] = useState<string | null>(null);
+  const activeSleepIdRef = useRef<string | null>(null);
+  const sleepEpochRef = useRef(0);
   const [sleepFeedback, setSleepFeedback] = useState<Feedback>(null);
   const [deletingSleepId, setDeletingSleepId] = useState<string | null>(null);
-  const [isSleepPending, startSleepTransition] = useTransition();
+  const [isSleepDeleting, startSleepDelete] = useTransition();
 
-  // Daily check-in state
+  const saveSleepFn = useCallback(async (payload: SleepPayload) => {
+    const epoch = sleepEpochRef.current;
+    const existingId = activeSleepIdRef.current;
+    const res = existingId
+      ? await updateSleepLogAction({ id: existingId, ...payload })
+      : await logSleepAction(payload);
+    if (!res.ok) return res;
+    if (epoch !== sleepEpochRef.current) {
+      return { ok: true as const, data: undefined };
+    }
+    activeSleepIdRef.current = res.id;
+    return { ok: true as const, data: res.id };
+  }, []);
+
+  const sleepAutoSave = useAutoSave<SleepPayload, string>({
+    saveFn: saveSleepFn,
+    onSaved: (id) => {
+      if (id) setActiveSleepId(id);
+      setSleepFeedback(null);
+    },
+    debounceMs: 650,
+    syncScope: "sleep",
+    draftKey: sleepDraftKey,
+  });
+
+  // Daily check-in state (unique upsert per user+date)
   const [checkInDate, setCheckInDate] = useState(todayIso);
   const [energy, setEnergy] = useState(data.checkIn.today?.energy ?? 3);
   const [soreness, setSoreness] = useState(data.checkIn.today?.soreness ?? 2);
@@ -201,70 +317,167 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
   const [checkInNote, setCheckInNote] = useState(data.checkIn.today?.note ?? "");
   const [checkInFeedback, setCheckInFeedback] = useState<Feedback>(null);
   const [deletingCheckInId, setDeletingCheckInId] = useState<string | null>(null);
-  const [isCheckInPending, startCheckInTransition] = useTransition();
+  const [isCheckInDeleting, startCheckInDelete] = useTransition();
+
+  const saveCheckInFn = useCallback(async (payload: CheckInPayload) => {
+    const res = await upsertDailyCheckInAction(payload);
+    if (!res.ok) return res;
+    return { ok: true as const, data: res.id };
+  }, []);
+
+  const checkInAutoSave = useAutoSave<CheckInPayload, string>({
+    saveFn: saveCheckInFn,
+    onSaved: () => {
+      setCheckInFeedback(null);
+    },
+    debounceMs: 250,
+    syncScope: "checkin",
+    draftKey: checkInDraftKey,
+  });
 
   const existingCheckInForDate =
     data.checkIn.recentEntries.find((entry) => entry.date === checkInDate) ?? null;
 
-  function handleCheckInDateChange(nextDate: string) {
-    setCheckInDate(nextDate);
-    setCheckInFeedback(null);
-    const match = data.checkIn.recentEntries.find((e) => e.date === nextDate);
-    if (match) {
-      setEnergy(match.energy);
-      setSoreness(match.soreness);
-      setStress(match.stress);
-      setCheckInNote(match.note ?? "");
-    } else {
-      setEnergy(3);
-      setSoreness(2);
-      setStress(2);
-      setCheckInNote("");
+  // Keep check-in inputs synced when another tab updates the same date (only when idle)
+  const serverCheckInSig = existingCheckInForDate
+    ? `${existingCheckInForDate.id}:${existingCheckInForDate.energy}:${existingCheckInForDate.soreness}:${existingCheckInForDate.stress}:${existingCheckInForDate.note ?? ""}`
+    : `${checkInDate}:none`;
+  const [prevServerCheckInSig, setPrevServerCheckInSig] = useState(serverCheckInSig);
+  if (serverCheckInSig !== prevServerCheckInSig) {
+    setPrevServerCheckInSig(serverCheckInSig);
+    if (!checkInAutoSave.hasUnsaved && !checkInAutoSave.pendingHint && checkInAutoSave.status !== "saving" && checkInAutoSave.status !== "pending") {
+      if (existingCheckInForDate) {
+        setEnergy(existingCheckInForDate.energy);
+        setSoreness(existingCheckInForDate.soreness);
+        setStress(existingCheckInForDate.stress);
+        setCheckInNote(existingCheckInForDate.note ?? "");
+      }
     }
   }
 
-  function handleWeightSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // Restore any offline/unsaved drafts once on mount (async timer avoids sync setState in effect)
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    const t = setTimeout(() => {
+      hydratedRef.current = true;
+      const wDraft = readStoredDraft<WeightPayload>(weightDraftKey);
+      if (wDraft && Number.isFinite(wDraft.weightKg) && wDraft.weightKg >= 25 && wDraft.weightKg <= 350) {
+        const display =
+          unitSystem === "IMPERIAL"
+            ? String(roundTo(kgToLb(wDraft.weightKg), 1))
+            : String(roundTo(wDraft.weightKg, 1));
+        setWeightValue(display);
+        setWeightDate(wDraft.loggedDate || todayIso);
+        setWeightNote(wDraft.note ?? "");
+        weightAutoSave.schedule(wDraft, 400);
+      }
+
+      const waterDraft = readStoredDraft<string>(waterDraftKey);
+      if (waterDraft) {
+        setWaterCustom(waterDraft);
+      }
+
+      const sDraft = readStoredDraft<SleepPayload>(sleepDraftKey);
+      if (sDraft && sDraft.durationMinutes >= 15 && sDraft.durationMinutes <= 1440) {
+        setSleepDate(sDraft.date || todayIso);
+        setSleepHours(String(Math.floor(sDraft.durationMinutes / 60)));
+        setSleepMinutes(String(sDraft.durationMinutes % 60));
+        setSleepQuality(sDraft.quality ?? null);
+        sleepAutoSave.schedule(sDraft, 400);
+      }
+
+      const cDraft = readStoredDraft<CheckInPayload>(checkInDraftKey);
+      if (cDraft && cDraft.date) {
+        setCheckInDate(cDraft.date);
+        setEnergy(cDraft.energy);
+        setSoreness(cDraft.soreness);
+        setStress(cDraft.stress);
+        setCheckInNote(cDraft.note ?? "");
+        checkInAutoSave.schedule(cDraft, 400);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [
+    checkInAutoSave,
+    checkInDraftKey,
+    sleepAutoSave,
+    sleepDraftKey,
+    todayIso,
+    unitSystem,
+    waterDraftKey,
+    weightAutoSave,
+    weightDraftKey,
+  ]);
+
+  // Weight auto-save handlers
+  function queueWeight(nextRaw: string, nextDate: string, nextNote: string, delay?: number) {
     setWeightFeedback(null);
-    const num = parseFiniteNumber(weightValue);
-    if (num === null) {
-      setWeightFeedback({ kind: "error", text: `Enter a valid weight in ${weightUnitLabel}.` });
+    if (!nextRaw.trim()) {
+      if (activeWeightIdRef.current === null) {
+        weightAutoSave.cancel();
+      } else {
+        weightAutoSave.setHint("Keep a weight or delete entry");
+      }
       return;
     }
-    const weightKg = unitSystem === "IMPERIAL" ? roundTo(lbToKg(num), 3) : roundTo(num, 3);
-    startWeightTransition(async () => {
-      const res = await logWeightAction({
+    const num = parseFiniteNumber(nextRaw);
+    if (num === null) {
+      weightAutoSave.setHint(`Waiting for valid ${weightUnitLabel}`);
+      return;
+    }
+    const weightKg =
+      unitSystem === "IMPERIAL" ? roundTo(lbToKg(num), 3) : roundTo(num, 3);
+    if (weightKg < 25 || weightKg > 350) {
+      const range = unitSystem === "IMPERIAL" ? "55-772 lb" : "25-350 kg";
+      weightAutoSave.setHint(`Waiting for valid weight (${range})`);
+      return;
+    }
+    weightAutoSave.schedule(
+      {
         weightKg,
-        loggedDate: weightDate,
-        note: weightNote.trim() || null,
-      });
-      if (!res.ok) {
-        setWeightFeedback({ kind: "error", text: res.error });
-        return;
-      }
-      setWeightValue("");
-      setWeightNote("");
-      setWeightFeedback({
-        kind: "ok",
-        text: `Logged ${formatWeightDisplay(weightKg, unitSystem)}.`,
-      });
-    });
+        loggedDate: nextDate || todayIso,
+        note: nextNote.trim() || null,
+      },
+      delay,
+    );
+  }
+
+  function handleNewWeight() {
+    weightEpochRef.current += 1;
+    weightAutoSave.cancel();
+    activeWeightIdRef.current = null;
+    setActiveWeightId(null);
+    setWeightValue("");
+    setWeightDate(todayIso);
+    setWeightNote("");
+    setWeightFeedback(null);
   }
 
   function handleDeleteWeight(id: string) {
     setWeightFeedback(null);
     setDeletingWeightId(id);
-    startWeightTransition(async () => {
+    if (id === activeWeightIdRef.current) {
+      weightEpochRef.current += 1;
+      weightAutoSave.cancel();
+      activeWeightIdRef.current = null;
+      setActiveWeightId(null);
+      setWeightValue("");
+      setWeightNote("");
+    }
+    startWeightDelete(async () => {
       const res = await deleteWeightLogAction({ id });
       setDeletingWeightId(null);
       if (!res.ok) {
         setWeightFeedback({ kind: "error", text: res.error });
         return;
       }
+      notifySync("weight");
       setWeightFeedback({ kind: "ok", text: "Weight entry removed." });
     });
   }
 
+  // Hydration handlers (additive: instant presets + Undo; custom Enter/click-to-add)
   function submitWaterMl(amountMl: number) {
     setWaterFeedback(null);
     startWaterTransition(async () => {
@@ -277,11 +490,23 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
         return;
       }
       setWaterCustom("");
+      removeStoredDraft(waterDraftKey);
+      notifySync("water");
       setWaterFeedback({
         kind: "ok",
-        text: `Added ${formatWaterDisplay(amountMl, unitSystem)}.`,
+        text: `Synced +${formatWaterDisplay(amountMl, unitSystem)}.`,
+        undoId: res.id,
       });
     });
+  }
+
+  function handleWaterCustomChange(raw: string) {
+    setWaterCustom(raw);
+    if (raw.trim()) {
+      writeStoredDraft(waterDraftKey, raw);
+    } else {
+      removeStoredDraft(waterDraftKey);
+    }
   }
 
   function handleWaterCustomSubmit(e: React.FormEvent) {
@@ -309,87 +534,124 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
         setWaterFeedback({ kind: "error", text: res.error });
         return;
       }
+      notifySync("water");
       setWaterFeedback({ kind: "ok", text: "Water entry removed." });
     });
   }
 
-  function handleSleepSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // Sleep auto-save handlers
+  function queueSleep(
+    nextDate: string,
+    nextHours: string,
+    nextMinutes: string,
+    nextQuality: number | null,
+    delay?: number,
+  ) {
     setSleepFeedback(null);
-    const hrs = parseFiniteNumber(sleepHours) ?? 0;
-    const mins = parseFiniteNumber(sleepMinutes) ?? 0;
+    const hrs = parseFiniteNumber(nextHours) ?? 0;
+    const mins = parseFiniteNumber(nextMinutes) ?? 0;
     const durationMinutes = Math.round(hrs * 60 + mins);
     if (durationMinutes < 15 || durationMinutes > 1440) {
-      setSleepFeedback({
-        kind: "error",
-        text: "Total sleep duration must be between 15 minutes and 24 hours.",
-      });
+      sleepAutoSave.setHint("Waiting for 15m to 24h total");
       return;
     }
-    startSleepTransition(async () => {
-      const res = await logSleepAction({
-        date: sleepDate,
+    sleepAutoSave.schedule(
+      {
+        date: nextDate || todayIso,
         durationMinutes,
-        quality: sleepQuality,
-      });
-      if (!res.ok) {
-        setSleepFeedback({ kind: "error", text: res.error });
-        return;
-      }
-      setSleepQuality(null);
-      setSleepFeedback({
-        kind: "ok",
-        text: `Logged ${formatMinutesAsHoursMinutes(durationMinutes)} for ${formatShortDateLabel(sleepDate)}.`,
-      });
-    });
+        quality: nextQuality,
+      },
+      delay,
+    );
+  }
+
+  function handleNewSleep() {
+    sleepEpochRef.current += 1;
+    sleepAutoSave.cancel();
+    activeSleepIdRef.current = null;
+    setActiveSleepId(null);
+    setSleepDate(todayIso);
+    setSleepHours("7");
+    setSleepMinutes("30");
+    setSleepQuality(null);
+    setSleepFeedback(null);
   }
 
   function handleDeleteSleep(id: string) {
     setSleepFeedback(null);
     setDeletingSleepId(id);
-    startSleepTransition(async () => {
+    if (id === activeSleepIdRef.current) {
+      sleepEpochRef.current += 1;
+      sleepAutoSave.cancel();
+      activeSleepIdRef.current = null;
+      setActiveSleepId(null);
+    }
+    startSleepDelete(async () => {
       const res = await deleteSleepLogAction({ id });
       setDeletingSleepId(null);
       if (!res.ok) {
         setSleepFeedback({ kind: "error", text: res.error });
         return;
       }
+      notifySync("sleep");
       setSleepFeedback({ kind: "ok", text: "Sleep entry removed." });
     });
   }
 
-  function handleCheckInSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // Daily Check-In auto-save handlers
+  function handleCheckInDateChange(nextDate: string) {
+    // Flush any pending tap on previous date before switching
+    void checkInAutoSave.flush();
+    setCheckInDate(nextDate);
     setCheckInFeedback(null);
-    startCheckInTransition(async () => {
-      const res = await upsertDailyCheckInAction({
-        date: checkInDate,
-        energy,
-        soreness,
-        stress,
-        note: checkInNote.trim() || null,
-      });
-      if (!res.ok) {
-        setCheckInFeedback({ kind: "error", text: res.error });
-        return;
-      }
-      setCheckInFeedback({
-        kind: "ok",
-        text: `Saved check-in for ${formatShortDateLabel(checkInDate)}.`,
-      });
-    });
+    const match = data.checkIn.recentEntries.find((e) => e.date === nextDate);
+    if (match) {
+      setEnergy(match.energy);
+      setSoreness(match.soreness);
+      setStress(match.stress);
+      setCheckInNote(match.note ?? "");
+    } else {
+      setEnergy(3);
+      setSoreness(2);
+      setStress(2);
+      setCheckInNote("");
+    }
+  }
+
+  function queueCheckIn(
+    nextEnergy: number,
+    nextSoreness: number,
+    nextStress: number,
+    nextNote: string,
+    delay = 250,
+  ) {
+    setCheckInFeedback(null);
+    checkInAutoSave.schedule(
+      {
+        date: checkInDate || todayIso,
+        energy: nextEnergy,
+        soreness: nextSoreness,
+        stress: nextStress,
+        note: nextNote.trim() || null,
+      },
+      delay,
+    );
   }
 
   function handleDeleteCheckIn(id: string) {
     setCheckInFeedback(null);
     setDeletingCheckInId(id);
-    startCheckInTransition(async () => {
+    if (id === existingCheckInForDate?.id) {
+      checkInAutoSave.cancel();
+    }
+    startCheckInDelete(async () => {
       const res = await deleteDailyCheckInAction({ id });
       setDeletingCheckInId(null);
       if (!res.ok) {
         setCheckInFeedback({ kind: "error", text: res.error });
         return;
       }
+      notifySync("checkin");
       setCheckInFeedback({ kind: "ok", text: "Check-in removed." });
       if (id === existingCheckInForDate?.id) {
         setEnergy(3);
@@ -427,7 +689,6 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
     <div className="space-y-6">
       {/* Top Engine Intelligence Summary */}
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {/* Readiness Score */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -476,7 +737,6 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
           )}
         </article>
 
-        {/* Adaptive TDEE */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -534,7 +794,6 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
           )}
         </article>
 
-        {/* Weight Trend */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -590,7 +849,6 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
           )}
         </article>
 
-        {/* Recovery Snapshot */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Sparkles className="h-4 w-4 text-viora-cyan" />
@@ -722,12 +980,33 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
       <section className="grid gap-6 lg:grid-cols-2">
         {/* Weight Log Card */}
         <article className="flex flex-col rounded-2xl border border-border bg-card p-5 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <Scale className="h-4 w-4 text-viora-cyan" />
-            <h2 className="text-base font-semibold">Log Weight</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-viora-cyan" />
+              <h2 className="text-base font-semibold">Log Weight</h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <SaveStatus
+                status={weightAutoSave.status}
+                lastSavedAt={weightAutoSave.lastSavedAt}
+                error={weightAutoSave.error}
+                pendingHint={weightAutoSave.pendingHint}
+                onRetry={() => void weightAutoSave.retry()}
+              />
+              {activeWeightId ? (
+                <button
+                  type="button"
+                  onClick={handleNewWeight}
+                  className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  New
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          <form onSubmit={handleWeightSubmit} className="space-y-3">
+          <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <label
@@ -741,9 +1020,12 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   type="number"
                   step="0.1"
                   inputMode="decimal"
-                  required
                   value={weightValue}
-                  onChange={(e) => setWeightValue(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setWeightValue(next);
+                    queueWeight(next, weightDate, weightNote);
+                  }}
                   placeholder={
                     data.weight.latestKg !== null
                       ? formatWeightDisplay(data.weight.latestKg, unitSystem).split(" ")[0]
@@ -766,7 +1048,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   type="date"
                   value={weightDate}
                   max={todayIso}
-                  onChange={(e) => setWeightDate(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setWeightDate(next);
+                    queueWeight(weightValue, next, weightNote, 200);
+                  }}
                   className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
@@ -784,19 +1070,24 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 type="text"
                 maxLength={200}
                 value={weightNote}
-                onChange={(e) => setWeightNote(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setWeightNote(next);
+                  queueWeight(weightValue, weightDate, next);
+                }}
                 placeholder="e.g., Morning fasted, post-travel"
                 className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
               />
             </div>
 
-            <StatusBanner feedback={weightFeedback} />
+            <p className="text-[11px] text-muted-foreground">
+              {activeWeightId
+                ? "Editing this entry updates it in place. Click New to log another weigh-in."
+                : "Type a valid weight and it syncs to Neon automatically."}
+            </p>
 
-            <Button type="submit" disabled={isWeightPending} className="w-full sm:w-auto">
-              <Plus className="mr-1.5 h-4 w-4" />
-              {isWeightPending && !deletingWeightId ? "Saving..." : "Log weigh-in"}
-            </Button>
-          </form>
+            <StatusBanner feedback={weightFeedback} />
+          </div>
 
           <div className="mt-5 flex-1 border-t border-border pt-4">
             <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -809,7 +1100,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 {data.weight.recentEntries.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/40 px-3 py-2 text-xs"
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
+                      entry.id === activeWeightId
+                        ? "border-viora-cyan/40 bg-viora-cyan/10"
+                        : "border-border/70 bg-background/40"
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -829,7 +1124,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     <button
                       type="button"
                       onClick={() => handleDeleteWeight(entry.id)}
-                      disabled={isWeightPending}
+                      disabled={isWeightDeleting && deletingWeightId === entry.id}
                       aria-label={`Delete weigh-in from ${formatShortDateLabel(entry.localDate)}`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-viora-coral/15 hover:text-viora-coral disabled:opacity-50"
                     >
@@ -850,7 +1145,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               <h2 className="text-base font-semibold">Hydration</h2>
             </div>
             <span className="font-mono text-xs text-muted-foreground">
-              {waterPct}% of daily goal
+              {waterPct}% &middot; Instant tap-sync
             </span>
           </div>
 
@@ -911,7 +1206,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     htmlFor="water-custom"
                     className="text-xs font-medium text-muted-foreground"
                   >
-                    Custom ({waterUnitLabel})
+                    Custom ({waterUnitLabel}) &middot; Enter to add
                   </label>
                   <input
                     id="water-custom"
@@ -919,7 +1214,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     step={unitSystem === "IMPERIAL" ? "0.5" : "50"}
                     inputMode="decimal"
                     value={waterCustom}
-                    onChange={(e) => setWaterCustom(e.target.value)}
+                    onChange={(e) => handleWaterCustomChange(e.target.value)}
                     placeholder={unitSystem === "IMPERIAL" ? "12" : "350"}
                     className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                   />
@@ -942,12 +1237,21 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 </div>
               </div>
 
-              <StatusBanner feedback={waterFeedback} />
+              <StatusBanner
+                feedback={waterFeedback}
+                onUndo={handleDeleteWater}
+                undoDisabled={isWaterPending}
+              />
 
-              <Button type="submit" disabled={isWaterPending} className="w-full sm:w-auto">
-                <Plus className="mr-1.5 h-4 w-4" />
-                {isWaterPending && !deletingWaterId ? "Adding..." : "Add custom"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="submit" disabled={isWaterPending} size="sm">
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  {isWaterPending && !deletingWaterId ? "Adding..." : "Add custom"}
+                </Button>
+                <span className="text-[11px] text-muted-foreground">
+                  Additive logs wait for Enter/Add to prevent double-logging.
+                </span>
+              </div>
             </form>
           </div>
 
@@ -995,9 +1299,25 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               <Moon className="h-4 w-4 text-viora-emerald" />
               <h2 className="text-base font-semibold">Sleep &amp; Naps</h2>
             </div>
-            <span className="text-[11px] text-muted-foreground">
-              Split entries on the same date sum automatically
-            </span>
+            <div className="flex items-center gap-2">
+              <SaveStatus
+                status={sleepAutoSave.status}
+                lastSavedAt={sleepAutoSave.lastSavedAt}
+                error={sleepAutoSave.error}
+                pendingHint={sleepAutoSave.pendingHint}
+                onRetry={() => void sleepAutoSave.retry()}
+              />
+              {activeSleepId ? (
+                <button
+                  type="button"
+                  onClick={handleNewSleep}
+                  className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Add nap
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {data.sleep.debt7d ? (
@@ -1030,7 +1350,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
             </div>
           ) : null}
 
-          <form onSubmit={handleSleepSubmit} className="space-y-3">
+          <div className="space-y-3">
             <div className="flex flex-wrap gap-1.5">
               {SLEEP_PRESETS.map((preset) => (
                 <button
@@ -1039,6 +1359,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   onClick={() => {
                     setSleepHours(preset.hours);
                     setSleepMinutes(preset.minutes);
+                    queueSleep(sleepDate, preset.hours, preset.minutes, sleepQuality, 150);
                   }}
                   className="rounded-md border border-border bg-background/60 px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
@@ -1060,7 +1381,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   type="date"
                   value={sleepDate}
                   max={todayIso}
-                  onChange={(e) => setSleepDate(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSleepDate(next);
+                    queueSleep(next, sleepHours, sleepMinutes, sleepQuality, 200);
+                  }}
                   className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
@@ -1077,7 +1402,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   min="0"
                   max="24"
                   value={sleepHours}
-                  onChange={(e) => setSleepHours(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSleepHours(next);
+                    queueSleep(sleepDate, next, sleepMinutes, sleepQuality);
+                  }}
                   className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
@@ -1094,7 +1423,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                   min="0"
                   max="59"
                   value={sleepMinutes}
-                  onChange={(e) => setSleepMinutes(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSleepMinutes(next);
+                    queueSleep(sleepDate, sleepHours, next, sleepQuality);
+                  }}
                   className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
@@ -1115,7 +1448,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     key={`sleep-q-${q}`}
                     type="button"
                     aria-pressed={sleepQuality === q}
-                    onClick={() => setSleepQuality(sleepQuality === q ? null : q)}
+                    onClick={() => {
+                      const nextQ = sleepQuality === q ? null : q;
+                      setSleepQuality(nextQ);
+                      queueSleep(sleepDate, sleepHours, sleepMinutes, nextQ, 180);
+                    }}
                     className={`h-8 rounded-lg border font-mono text-xs font-semibold transition-colors ${
                       sleepQuality === q
                         ? "border-viora-emerald/50 bg-viora-emerald/20 text-viora-emerald"
@@ -1128,13 +1465,14 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               </div>
             </div>
 
-            <StatusBanner feedback={sleepFeedback} />
+            <p className="text-[11px] text-muted-foreground">
+              {activeSleepId
+                ? "Adjustments update this entry live. Click Add nap to log split sleep separately."
+                : "Tap a preset or adjust duration/quality to auto-save."}
+            </p>
 
-            <Button type="submit" disabled={isSleepPending} className="w-full sm:w-auto">
-              <Plus className="mr-1.5 h-4 w-4" />
-              {isSleepPending && !deletingSleepId ? "Saving..." : "Log sleep"}
-            </Button>
-          </form>
+            <StatusBanner feedback={sleepFeedback} />
+          </div>
 
           <div className="mt-5 flex-1 border-t border-border pt-4">
             <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1147,7 +1485,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 {data.sleep.recentEntries.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/40 px-3 py-2 text-xs"
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
+                      entry.id === activeSleepId
+                        ? "border-viora-emerald/40 bg-viora-emerald/10"
+                        : "border-border/70 bg-background/40"
+                    }`}
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-semibold text-foreground">
@@ -1165,7 +1507,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     <button
                       type="button"
                       onClick={() => handleDeleteSleep(entry.id)}
-                      disabled={isSleepPending}
+                      disabled={isSleepDeleting && deletingSleepId === entry.id}
                       aria-label={`Delete sleep entry from ${formatShortDateLabel(entry.date)}`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-viora-coral/15 hover:text-viora-coral disabled:opacity-50"
                     >
@@ -1185,14 +1527,17 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               <HeartPulse className="h-4 w-4 text-viora-emerald" />
               <h2 className="text-base font-semibold">Daily Check-In</h2>
             </div>
-            {existingCheckInForDate ? (
-              <span className="rounded-full border border-viora-emerald/40 bg-viora-emerald/10 px-2 py-0.5 font-mono text-[10px] text-viora-emerald">
-                Logged
-              </span>
-            ) : null}
+            <SaveStatus
+              status={checkInAutoSave.status}
+              lastSavedAt={checkInAutoSave.lastSavedAt}
+              error={checkInAutoSave.error}
+              pendingHint={checkInAutoSave.pendingHint}
+              onRetry={() => void checkInAutoSave.retry()}
+              idleLabel={existingCheckInForDate ? "Synced" : "Tap to auto-save"}
+            />
           </div>
 
-          <form onSubmit={handleCheckInSubmit} className="space-y-4">
+          <div className="space-y-4">
             <div className="space-y-1">
               <label
                 htmlFor="checkin-date"
@@ -1216,7 +1561,10 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               lowLabel="Drained"
               highLabel="Energized"
               value={energy}
-              onChange={setEnergy}
+              onChange={(next) => {
+                setEnergy(next);
+                queueCheckIn(next, soreness, stress, checkInNote, 200);
+              }}
               accentClass="border-viora-emerald/50 bg-viora-emerald/20 text-viora-emerald"
             />
 
@@ -1226,7 +1574,10 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               lowLabel="Fresh"
               highLabel="Very sore"
               value={soreness}
-              onChange={setSoreness}
+              onChange={(next) => {
+                setSoreness(next);
+                queueCheckIn(energy, next, stress, checkInNote, 200);
+              }}
               accentClass="border-viora-amber/50 bg-viora-amber/20 text-viora-amber"
             />
 
@@ -1236,7 +1587,10 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
               lowLabel="Calm"
               highLabel="High stress"
               value={stress}
-              onChange={setStress}
+              onChange={(next) => {
+                setStress(next);
+                queueCheckIn(energy, soreness, next, checkInNote, 200);
+              }}
               accentClass="border-viora-coral/50 bg-viora-coral/20 text-viora-coral"
             />
 
@@ -1252,7 +1606,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 type="text"
                 maxLength={300}
                 value={checkInNote}
-                onChange={(e) => setCheckInNote(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setCheckInNote(next);
+                  queueCheckIn(energy, soreness, stress, next, 650);
+                }}
                 placeholder="e.g., Heavy legs after squats, travel day"
                 className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
               />
@@ -1260,27 +1618,24 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
 
             <StatusBanner feedback={checkInFeedback} />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={isCheckInPending}>
-                {isCheckInPending && !deletingCheckInId
-                  ? "Saving..."
-                  : existingCheckInForDate
-                    ? "Update check-in"
-                    : "Save check-in"}
-              </Button>
-              {existingCheckInForDate ? (
+            {existingCheckInForDate ? (
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] text-muted-foreground">
+                  Every tap updates {formatShortDateLabel(checkInDate)} automatically.
+                </span>
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isCheckInPending}
+                  size="sm"
+                  disabled={isCheckInDeleting && deletingCheckInId === existingCheckInForDate.id}
                   onClick={() => handleDeleteCheckIn(existingCheckInForDate.id)}
                 >
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                   Remove
                 </Button>
-              ) : null}
-            </div>
-          </form>
+              </div>
+            ) : null}
+          </div>
 
           <div className="mt-5 flex-1 border-t border-border pt-4">
             <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1293,7 +1648,11 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                 {data.checkIn.recentEntries.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/40 px-3 py-2 text-xs"
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
+                      entry.date === checkInDate
+                        ? "border-viora-emerald/40 bg-viora-emerald/10"
+                        : "border-border/70 bg-background/40"
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
@@ -1313,7 +1672,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
                     <button
                       type="button"
                       onClick={() => handleDeleteCheckIn(entry.id)}
-                      disabled={isCheckInPending}
+                      disabled={isCheckInDeleting && deletingCheckInId === entry.id}
                       aria-label={`Delete check-in from ${formatShortDateLabel(entry.date)}`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-viora-coral/15 hover:text-viora-coral disabled:opacity-50"
                     >

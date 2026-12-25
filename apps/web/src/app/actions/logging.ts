@@ -120,6 +120,55 @@ export async function logWeightAction(
   }
 }
 
+export async function updateWeightLogAction(
+  rawInput: unknown,
+): Promise<LoggingActionResult> {
+  const ctx = await requireOnboardedUser();
+  if (!ctx.ok) return ctx;
+
+  const idParsed = deleteLogSchema.safeParse(rawInput);
+  if (!idParsed.success) {
+    return { ok: false, ...extractZodError(idParsed.error) };
+  }
+
+  const parsed = weightLogSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { ok: false, ...extractZodError(parsed.error) };
+  }
+
+  const data = parsed.data;
+  const loggedAt = resolveLogTimestamp(data.loggedDate, ctx.timezone);
+  if (!loggedAt) {
+    return {
+      ok: false,
+      error: "Enter a valid log date.",
+      fieldErrors: { loggedDate: "Enter a valid date (YYYY-MM-DD)." },
+    };
+  }
+
+  try {
+    const updated = await prisma.weightLog.updateMany({
+      where: { id: idParsed.data.id, userId: ctx.userId },
+      data: {
+        weightKg: data.weightKg,
+        loggedAt,
+        note: data.note && data.note.length > 0 ? data.note : null,
+      },
+    });
+    if (updated.count === 0) {
+      return { ok: false, error: "Weight entry not found." };
+    }
+    revalidateTrackingPaths();
+    return { ok: true, id: idParsed.data.id };
+  } catch (err) {
+    console.error("updateWeightLogAction failed:", err);
+    return {
+      ok: false,
+      error: "Could not update weight entry right now.",
+    };
+  }
+}
+
 export async function deleteWeightLogAction(
   rawInput: unknown,
 ): Promise<LoggingActionResult> {
@@ -259,6 +308,57 @@ export async function logSleepAction(
     return {
       ok: false,
       error: "Could not save sleep entry right now. Please try again.",
+    };
+  }
+}
+
+export async function updateSleepLogAction(
+  rawInput: unknown,
+): Promise<LoggingActionResult> {
+  const ctx = await requireOnboardedUser();
+  if (!ctx.ok) return ctx;
+
+  const idParsed = deleteLogSchema.safeParse(rawInput);
+  if (!idParsed.success) {
+    return { ok: false, ...extractZodError(idParsed.error) };
+  }
+
+  const parsed = sleepLogSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { ok: false, ...extractZodError(parsed.error) };
+  }
+
+  const data = parsed.data;
+  const date = isoDateToUtcMidnight(data.date);
+  if (!date) {
+    return {
+      ok: false,
+      error: "Enter a valid sleep date.",
+      fieldErrors: { date: "Enter a valid date (YYYY-MM-DD)." },
+    };
+  }
+
+  try {
+    const updated = await prisma.sleepLog.updateMany({
+      where: { id: idParsed.data.id, userId: ctx.userId },
+      data: {
+        date,
+        durationMinutes: data.durationMinutes,
+        quality: data.quality ?? null,
+        bedtime: parseOptionalDateTime(data.bedtime),
+        wakeTime: parseOptionalDateTime(data.wakeTime),
+      },
+    });
+    if (updated.count === 0) {
+      return { ok: false, error: "Sleep entry not found." };
+    }
+    revalidateTrackingPaths();
+    return { ok: true, id: idParsed.data.id };
+  } catch (err) {
+    console.error("updateSleepLogAction failed:", err);
+    return {
+      ok: false,
+      error: "Could not update sleep entry right now.",
     };
   }
 }
@@ -427,6 +527,65 @@ export async function logBodyMeasurementAction(
     return {
       ok: false,
       error: "Could not save measurements right now. Please try again.",
+    };
+  }
+}
+
+export async function updateBodyMeasurementAction(
+  rawInput: unknown,
+): Promise<LoggingActionResult> {
+  const ctx = await requireOnboardedUser();
+  if (!ctx.ok) return ctx;
+
+  const idParsed = deleteLogSchema.safeParse(rawInput);
+  if (!idParsed.success) {
+    return { ok: false, ...extractZodError(idParsed.error) };
+  }
+
+  const parsed = bodyMeasurementSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { ok: false, ...extractZodError(parsed.error) };
+  }
+
+  const data = parsed.data;
+  const measuredAt = resolveLogTimestamp(data.measuredDate, ctx.timezone);
+  if (!measuredAt) {
+    return {
+      ok: false,
+      error: "Enter a valid measurement date.",
+      fieldErrors: { measuredDate: "Enter a valid date (YYYY-MM-DD)." },
+    };
+  }
+
+  try {
+    const updated = await prisma.bodyMeasurement.updateMany({
+      where: { id: idParsed.data.id, userId: ctx.userId },
+      data: {
+        measuredAt,
+        waistCm: data.waistCm,
+        neckCm: data.neckCm,
+        hipCm: data.hipCm,
+        chestCm: data.chestCm,
+        leftArmCm: data.leftArmCm,
+        rightArmCm: data.rightArmCm,
+        leftForearmCm: data.leftForearmCm,
+        rightForearmCm: data.rightForearmCm,
+        leftThighCm: data.leftThighCm,
+        rightThighCm: data.rightThighCm,
+        leftCalfCm: data.leftCalfCm,
+        rightCalfCm: data.rightCalfCm,
+      },
+    });
+    if (updated.count === 0) {
+      return { ok: false, error: "Measurement entry not found." };
+    }
+    revalidateTrackingPaths();
+    return { ok: true, id: idParsed.data.id };
+  } catch (err) {
+    console.error("updateBodyMeasurementAction failed:", err);
+    return {
+      ok: false,
+      error: "Could not update measurements right now.",
     };
   }
 }

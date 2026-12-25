@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
   Copy,
-  Plus,
   RotateCcw,
   Ruler,
   Scale,
@@ -25,7 +24,10 @@ import {
 import {
   deleteBodyMeasurementAction,
   logBodyMeasurementAction,
+  updateBodyMeasurementAction,
 } from "@/app/actions/logging";
+import { SaveStatus } from "@/components/save-status";
+import { useSync } from "@/components/sync-provider";
 import { Button } from "@/components/ui/button";
 import {
   MEASUREMENT_FIELDS,
@@ -40,8 +42,25 @@ import type {
   MeasurementFieldSummary,
   MeasurementsPageData,
 } from "@/lib/logging-queries";
+import { readStoredDraft, useAutoSave } from "@/lib/use-auto-save";
 
 type Feedback = { kind: "ok" | "error"; text: string } | null;
+
+interface MeasurementPayload {
+  measuredDate: string;
+  waistCm: number | null;
+  neckCm: number | null;
+  hipCm: number | null;
+  chestCm: number | null;
+  leftArmCm: number | null;
+  rightArmCm: number | null;
+  leftForearmCm: number | null;
+  rightForearmCm: number | null;
+  leftThighCm: number | null;
+  rightThighCm: number | null;
+  leftCalfCm: number | null;
+  rightCalfCm: number | null;
+}
 
 const GROUPS = [
   {
@@ -142,17 +161,79 @@ function getEntryMetrics(
 
 export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) {
   const { profile, todayIso } = data;
+  const { notifySync } = useSync();
   const unitSystem = profile.unitSystem;
   const lengthUnit = unitSystem === "IMPERIAL" ? "in" : "cm";
+  const draftKey = `viora:draft:${profile.userId}:measurements`;
 
   const [measuredDate, setMeasuredDate] = useState(todayIso);
   const [values, setValues] = useState<Record<MeasurementFieldKey, string>>(
     createEmptyValues,
   );
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  const epochRef = useRef(0);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isDeleting, startDelete] = useTransition();
+
+  const saveMeasurementFn = useCallback(async (payload: MeasurementPayload) => {
+    const epoch = epochRef.current;
+    const existingId = activeIdRef.current;
+    const res = existingId
+      ? await updateBodyMeasurementAction({ id: existingId, ...payload })
+      : await logBodyMeasurementAction(payload);
+    if (!res.ok) return res;
+    if (epoch !== epochRef.current) {
+      return { ok: true as const, data: undefined };
+    }
+    activeIdRef.current = res.id;
+    return { ok: true as const, data: res.id };
+  }, []);
+
+  const autoSave = useAutoSave<MeasurementPayload, string>({
+    saveFn: saveMeasurementFn,
+    onSaved: (id) => {
+      if (id) setActiveId(id);
+      setFieldErrors({});
+      setFeedback(null);
+    },
+    onError: (_err, errors) => {
+      if (errors) setFieldErrors(errors);
+    },
+    debounceMs: 750,
+    syncScope: "measurements",
+    draftKey,
+  });
+
+  // Restore unsaved offline draft on mount
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    const t = setTimeout(() => {
+      hydratedRef.current = true;
+      const draft = readStoredDraft<MeasurementPayload>(draftKey);
+      if (!draft) return;
+      const next = createEmptyValues();
+      let count = 0;
+      for (const field of MEASUREMENT_FIELDS) {
+        const cm = draft[field.key];
+        if (cm !== null && Number.isFinite(cm)) {
+          next[field.key] = String(
+            unitSystem === "IMPERIAL" ? roundTo(cmToIn(cm), 1) : roundTo(cm, 1),
+          );
+          count += 1;
+        }
+      }
+      if (count > 0) {
+        setMeasuredDate(draft.measuredDate || todayIso);
+        setValues(next);
+        autoSave.schedule(draft, 400);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [autoSave, draftKey, todayIso, unitSystem]);
 
   const summaryByKey = useMemo(() => {
     const map = new Map<MeasurementFieldKey, MeasurementFieldSummary>();
@@ -162,7 +243,6 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
     return map;
   }, [data.latestByField]);
 
-  // Live preview blends newly typed core inputs with saved fallbacks (clearly noted)
   const livePreview = useMemo(() => {
     const typedWaist = parseToCm(values.waistCm, unitSystem);
     const typedNeck = parseToCm(values.neckCm, unitSystem);
@@ -214,91 +294,63 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
     if (navyBf === null && whtr === null && whr === null) return null;
 
     return { navyBf, comp, whtr, whr, usedSavedFallback };
-  }, [values.waistCm, values.neckCm, values.hipCm, unitSystem, summaryByKey, profile.sex, profile.heightCm, data.latestWeightKg]);
+  }, [
+    values.waistCm,
+    values.neckCm,
+    values.hipCm,
+    unitSystem,
+    summaryByKey,
+    profile.sex,
+    profile.heightCm,
+    data.latestWeightKg,
+  ]);
 
-  function handleFieldChange(key: MeasurementFieldKey, raw: string) {
-    setValues((prev) => ({ ...prev, [key]: raw }));
-    if (fieldErrors[key]) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    }
-  }
-
-  function handlePrefillLatest() {
-    const next = createEmptyValues();
-    let count = 0;
-    for (const field of MEASUREMENT_FIELDS) {
-      const latestCm = summaryByKey.get(field.key)?.latestCm ?? null;
-      if (latestCm !== null) {
-        const displayVal =
-          unitSystem === "IMPERIAL" ? roundTo(cmToIn(latestCm), 1) : roundTo(latestCm, 1);
-        next[field.key] = String(displayVal);
-        count += 1;
-      }
-    }
-    setValues(next);
-    setFieldErrors({});
-    setFeedback(
-      count > 0
-        ? { kind: "ok", text: `Loaded ${count} latest saved value${count === 1 ? "" : "s"}. Adjust any sites and save.` }
-        : { kind: "error", text: "No saved measurements to prefill yet." },
-    );
-  }
-
-  function handleClear() {
-    setValues(createEmptyValues());
-    setFieldErrors({});
+  function queueMeasurements(
+    nextDate: string,
+    nextValues: Record<MeasurementFieldKey, string>,
+    delay?: number,
+  ) {
     setFeedback(null);
-  }
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-    setFieldErrors({});
-
-    const localErrors: Record<string, string> = {};
     const parsedByKey = {} as Record<MeasurementFieldKey, number | null>;
     let filledCount = 0;
 
     for (const field of MEASUREMENT_FIELDS) {
-      const raw = values[field.key].trim();
+      const raw = nextValues[field.key].trim();
       if (!raw) {
         parsedByKey[field.key] = null;
         continue;
       }
       const cm = parseToCm(raw, unitSystem);
-      if (cm === null) {
-        localErrors[field.key] = `Enter a valid ${field.label.toLowerCase()} in ${lengthUnit}.`;
-        parsedByKey[field.key] = null;
-      } else {
-        parsedByKey[field.key] = cm;
-        filledCount += 1;
+      if (cm === null || cm < field.minCm || cm > field.maxCm) {
+        const minLabel =
+          unitSystem === "IMPERIAL"
+            ? roundTo(cmToIn(field.minCm), 1)
+            : field.minCm;
+        const maxLabel =
+          unitSystem === "IMPERIAL"
+            ? roundTo(cmToIn(field.maxCm), 1)
+            : field.maxCm;
+        autoSave.setHint(
+          `Waiting for valid ${field.label.toLowerCase()} (${minLabel}-${maxLabel} ${lengthUnit})`,
+        );
+        return;
       }
-    }
-
-    if (Object.keys(localErrors).length > 0) {
-      setFieldErrors(localErrors);
-      setFeedback({
-        kind: "error",
-        text: Object.values(localErrors)[0] ?? "Check highlighted inputs.",
-      });
-      return;
+      parsedByKey[field.key] = cm;
+      filledCount += 1;
     }
 
     if (filledCount === 0) {
-      setFeedback({
-        kind: "error",
-        text: "Enter at least one measurement before saving.",
-      });
+      if (activeIdRef.current === null) {
+        autoSave.cancel();
+      } else {
+        autoSave.setHint("Keep at least 1 site or delete entry");
+      }
       return;
     }
 
-    startTransition(async () => {
-      const res = await logBodyMeasurementAction({
-        measuredDate,
+    autoSave.schedule(
+      {
+        measuredDate: nextDate || todayIso,
         waistCm: parsedByKey.waistCm,
         neckCm: parsedByKey.neckCm,
         hipCm: parsedByKey.hipCm,
@@ -311,32 +363,83 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
         rightThighCm: parsedByKey.rightThighCm,
         leftCalfCm: parsedByKey.leftCalfCm,
         rightCalfCm: parsedByKey.rightCalfCm,
-      });
+      },
+      delay,
+    );
+  }
 
-      if (!res.ok) {
-        if (res.fieldErrors) setFieldErrors(res.fieldErrors);
-        setFeedback({ kind: "error", text: res.error });
-        return;
+  function handleFieldChange(key: MeasurementFieldKey, raw: string) {
+    const next = { ...values, [key]: raw };
+    setValues(next);
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+    }
+    queueMeasurements(measuredDate, next);
+  }
+
+  function handlePrefillLatest() {
+    const next = createEmptyValues();
+    let count = 0;
+    for (const field of MEASUREMENT_FIELDS) {
+      const latestCm = summaryByKey.get(field.key)?.latestCm ?? null;
+      if (latestCm !== null) {
+        const displayVal =
+          unitSystem === "IMPERIAL"
+            ? roundTo(cmToIn(latestCm), 1)
+            : roundTo(latestCm, 1);
+        next[field.key] = String(displayVal);
+        count += 1;
       }
+    }
+    epochRef.current += 1;
+    activeIdRef.current = null;
+    setActiveId(null);
+    autoSave.cancel();
+    setValues(next);
+    setFieldErrors({});
+    setFeedback(
+      count > 0
+        ? {
+            kind: "ok",
+            text: `Loaded ${count} latest saved value${count === 1 ? "" : "s"}. Edit any site to auto-save a new entry.`,
+          }
+        : { kind: "error", text: "No saved measurements to prefill yet." },
+    );
+  }
 
-      setValues(createEmptyValues());
-      setFeedback({
-        kind: "ok",
-        text: `Saved ${filledCount} measurement${filledCount === 1 ? "" : "s"} for ${formatShortDateLabel(measuredDate)}.`,
-      });
-    });
+  function handleNewEntry() {
+    epochRef.current += 1;
+    autoSave.cancel();
+    activeIdRef.current = null;
+    setActiveId(null);
+    setMeasuredDate(todayIso);
+    setValues(createEmptyValues());
+    setFieldErrors({});
+    setFeedback(null);
   }
 
   function handleDelete(id: string) {
     setFeedback(null);
     setDeletingId(id);
-    startTransition(async () => {
+    if (id === activeIdRef.current) {
+      epochRef.current += 1;
+      autoSave.cancel();
+      activeIdRef.current = null;
+      setActiveId(null);
+      setValues(createEmptyValues());
+    }
+    startDelete(async () => {
       const res = await deleteBodyMeasurementAction({ id });
       setDeletingId(null);
       if (!res.ok) {
         setFeedback({ kind: "error", text: res.error });
         return;
       }
+      notifySync("measurements");
       setFeedback({ kind: "ok", text: "Measurement entry removed." });
     });
   }
@@ -354,13 +457,14 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
 
   const hasAnySavedSite = data.latestByField.some((s) => s.latestCm !== null);
   const leanPct =
-    data.navyBodyFatPct !== null ? Math.max(0, Math.min(100, 100 - data.navyBodyFatPct)) : null;
+    data.navyBodyFatPct !== null
+      ? Math.max(0, Math.min(100, 100 - data.navyBodyFatPct))
+      : null;
 
   return (
     <div className="space-y-6">
       {/* Body Composition Summary Cards */}
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {/* U.S. Navy Body Fat % */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -399,7 +503,6 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
           )}
         </article>
 
-        {/* Lean & Fat Mass */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Activity className="h-4 w-4 text-viora-cyan" />
@@ -422,10 +525,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
                 </div>
               </div>
               <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full bg-viora-cyan"
-                  style={{ width: `${leanPct}%` }}
-                />
+                <div className="h-full bg-viora-cyan" style={{ width: `${leanPct}%` }} />
                 <div
                   className="h-full bg-viora-amber"
                   style={{ width: `${100 - leanPct}%` }}
@@ -445,7 +545,6 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
           )}
         </article>
 
-        {/* BMI & Healthy Weight Range */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Scale className="h-4 w-4 text-viora-emerald" />
@@ -481,7 +580,6 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
           )}
         </article>
 
-        {/* FFMI & Waist Ratios */}
         <article className="rounded-2xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Activity className="h-4 w-4 text-viora-amber" />
@@ -521,16 +619,26 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
         </article>
       </section>
 
-      {/* Log Measurements Form */}
+      {/* Auto-Saving Measurements Form */}
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">
-              Record Measurements ({lengthUnit})
-            </h2>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base font-semibold tracking-tight">
+                Record Measurements ({lengthUnit})
+              </h2>
+              <SaveStatus
+                status={autoSave.status}
+                lastSavedAt={autoSave.lastSavedAt}
+                error={autoSave.error}
+                pendingHint={autoSave.pendingHint}
+                onRetry={() => void autoSave.retry()}
+              />
+            </div>
             <p className="text-xs text-muted-foreground">
-              Leave any site blank to log only the measurements you took today.
-              Values save in canonical cm and display in your preferred unit.
+              {activeId
+                ? "All edits sync into this session row automatically. Click New entry when starting a different check-in."
+                : "Type any valid measurement and it auto-saves to Neon in canonical cm."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -540,7 +648,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
                 variant="outline"
                 size="sm"
                 onClick={handlePrefillLatest}
-                disabled={isPending}
+                disabled={isDeleting}
               >
                 <Copy className="mr-1.5 h-3.5 w-3.5" />
                 Prefill latest
@@ -550,16 +658,16 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleClear}
-              disabled={isPending}
+              onClick={handleNewEntry}
+              disabled={isDeleting}
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              Clear
+              {activeId ? "New entry" : "Clear"}
             </Button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="space-y-6">
           <div className="max-w-xs space-y-1">
             <label
               htmlFor="measured-date"
@@ -572,7 +680,11 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
               type="date"
               value={measuredDate}
               max={todayIso}
-              onChange={(e) => setMeasuredDate(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setMeasuredDate(next);
+                queueMeasurements(next, values, 200);
+              }}
               className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
             />
           </div>
@@ -700,12 +812,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
           ) : null}
 
           <StatusBanner feedback={feedback} />
-
-          <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
-            <Plus className="mr-1.5 h-4 w-4" />
-            {isPending && !deletingId ? "Saving..." : "Save measurements"}
-          </Button>
-        </form>
+        </div>
       </section>
 
       {/* Latest By Site Grid & Bilateral Symmetry */}
@@ -807,7 +914,11 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
               return (
                 <li
                   key={entry.id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-background/40 p-3.5"
+                  className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3.5 ${
+                    entry.id === activeId
+                      ? "border-viora-emerald/40 bg-viora-emerald/10"
+                      : "border-border bg-background/40"
+                  }`}
                 >
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex items-center gap-2">
@@ -836,7 +947,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
                   <button
                     type="button"
                     onClick={() => handleDelete(entry.id)}
-                    disabled={isPending}
+                    disabled={isDeleting && deletingId === entry.id}
                     aria-label={`Delete measurement entry from ${formatShortDateLabel(entry.measuredDate)}`}
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-viora-coral/15 hover:text-viora-coral disabled:opacity-50"
                   >
