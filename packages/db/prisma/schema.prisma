@@ -34,6 +34,24 @@ enum DietPreference {
   NON_VEGETARIAN
 }
 
+enum UnitSystem {
+  METRIC
+  IMPERIAL
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum EquipmentType {
+  COMMERCIAL_GYM
+  HOME_DUMBBELLS
+  BODYWEIGHT
+  MIXED
+}
+
 model User {
   id            String    @id @default(cuid())
   email         String    @unique
@@ -52,6 +70,7 @@ model User {
   bodyMeasurements BodyMeasurement[]
   waterLogs        WaterLog[]
   sleepLogs        SleepLog[]
+  dailyCheckIns    DailyCheckIn[]
 }
 
 model Account {
@@ -93,21 +112,34 @@ model VerificationToken {
 }
 
 model UserProfile {
-  id               String         @id @default(cuid())
-  userId           String         @unique
-  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sex              BiologicalSex?
-  heightCm         Float?
-  startingWeightKg Float?
-  targetWeightKg   Float?
-  activityLevel    ActivityLevel  @default(MODERATE)
-  goal             GoalType       @default(MAINTAIN)
-  weeklyRateKg     Float?
-  dietPreference   DietPreference @default(NON_VEGETARIAN)
-  allergies        String[]       @default([])
-  dislikedFoods    String[]       @default([])
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id                    String           @id @default(cuid())
+  userId                String           @unique
+  user                  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sex                   BiologicalSex?
+  unitSystem            UnitSystem       @default(METRIC)
+  timezone              String           @default("UTC")
+  onboardingCompletedAt DateTime?
+  heightCm              Float?
+  startingWeightKg      Float?
+  targetWeightKg        Float?
+  activityLevel         ActivityLevel    @default(MODERATE)
+  goal                  GoalType         @default(MAINTAIN)
+  weeklyRateKg          Float?
+  experienceLevel       ExperienceLevel?
+  trainingDaysPerWeek   Int?
+  equipment             EquipmentType?
+  injuries              String[]         @default([])
+  medicalNotes          String?
+  dietPreference        DietPreference   @default(NON_VEGETARIAN)
+  allergies             String[]         @default([])
+  dislikedFoods         String[]         @default([])
+  cuisinePreferences    String[]         @default([])
+  mealsPerDay           Int?
+  maxCookMinutes        Int?
+  targetSleepHours      Float?
+  customWaterMl         Int?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 }
 
 model WeightLog {
@@ -162,5 +194,21 @@ model SleepLog {
   bedtime         DateTime?
   wakeTime        DateTime?
 
+  @@index([userId, date])
+}
+
+model DailyCheckIn {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime
+  energy    Int
+  soreness  Int
+  stress    Int
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
   @@index([userId, date])
 }
