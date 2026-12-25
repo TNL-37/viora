@@ -106,7 +106,7 @@ export default async function OnboardingPage() {
         </div>
       </header>
 
-      <ProfileForm mode="onboarding" initial={initial} todayIso={todayIso} />
+      <ProfileForm mode="onboarding" userId={userId} initial={initial} todayIso={todayIso} />
     </main>
   );
 }
