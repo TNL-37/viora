@@ -10,7 +10,7 @@
     "dev": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=apps/web",
     "lint": "npm exec --workspace=apps/web -- eslint . --max-warnings 0",
-    "typecheck": "npm exec --workspace=apps/web -- tsc --noEmit",
+    "typecheck": "npm run typecheck --workspace=packages/engine && npm exec --workspace=apps/web -- tsc --noEmit",
     "test": "npm run test --workspaces --if-present"
   },
   "overrides": {

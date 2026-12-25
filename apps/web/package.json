@@ -12,6 +12,7 @@
     "@auth/prisma-adapter": "^2.11.3",
     "@base-ui/react": "^1.10.0",
     "@viora/db": "*",
+    "@viora/engine": "*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.96.0",
