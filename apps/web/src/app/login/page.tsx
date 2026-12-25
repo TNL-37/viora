@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { auth, signIn, signOut } from "@/auth";
+import { Button } from "@/components/ui/button";
+
+type LoginPageProps = {
+  searchParams: Promise<{
+    callbackUrl?: string;
+    error?: string;
+  }>;
+};
+
+function getSafeCallbackUrl(raw?: string): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/";
+  }
+  return raw;
+}
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const [session, params] = await Promise.all([auth(), searchParams]);
+  const callbackUrl = getSafeCallbackUrl(params.callbackUrl);
+  const googleEnabled = Boolean(
+    process.env["AUTH_GOOGLE_ID"] && process.env["AUTH_GOOGLE_SECRET"],
+  );
+
+  if (session?.user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
+        <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-sm">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+              VIORA
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              You&apos;re signed in
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Signed in as {session.user.email ?? session.user.name ?? "your account"}.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <Link
+              href={callbackUrl}
+              className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              Continue to VIORA
+            </Link>
+            <form
+              action={async () => {
+                "use server";
+                await signOut({ redirectTo: "/" });
+              }}
+            >
+              <Button type="submit" variant="outline" className="w-full">
+                Sign out
+              </Button>
+            </form>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
+      <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-sm">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+            VIORA
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Sign in to VIORA
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Database-backed authentication is active on this workspace.
+          </p>
+        </div>
+
+        {params.error ? (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            Sign-in could not be completed. Please try again.
+          </div>
+        ) : null}
+
+        {googleEnabled ? (
+          <form
+            action={async () => {
+              "use server";
+              await signIn("google", { redirectTo: callbackUrl });
+            }}
+          >
+            <Button type="submit" className="w-full">
+              Continue with Google
+            </Button>
+          </form>
+        ) : (
+          <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+            Google sign-in is wired and will activate automatically once{" "}
+            <code className="text-foreground">AUTH_GOOGLE_ID</code> and{" "}
+            <code className="text-foreground">AUTH_GOOGLE_SECRET</code> are added
+            to <code className="text-foreground">.env</code>.
+          </div>
+        )}
+
+        <Link
+          href="/"
+          className="inline-flex h-10 w-full items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          Back to home
+        </Link>
+      </div>
+    </main>
+  );
+}
