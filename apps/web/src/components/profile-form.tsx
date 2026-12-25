@@ -1,0 +1,1439 @@
+"use client";
+
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  Droplets,
+  Flame,
+  Loader2,
+  Ruler,
+  ShieldAlert,
+  Target,
+  Utensils,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  saveProfileAction,
+  type SaveProfileMode,
+} from "@/app/actions/profile";
+import {
+  ACTIVITY_LEVELS,
+  ACTIVITY_META,
+  BIOLOGICAL_SEXES,
+  DIET_META,
+  DIET_PREFERENCES,
+  EQUIPMENT_META,
+  EQUIPMENT_TYPES,
+  EXPERIENCE_META,
+  EXPERIENCE_LEVELS,
+  GOAL_META,
+  GOAL_TYPES,
+  cmToFtIn,
+  cmToIn,
+  computeLivePreview,
+  ftInToCm,
+  inToCm,
+  kgToLb,
+  lbToKg,
+  mlToOz,
+  ozToMl,
+  parseTagList,
+  roundTo,
+  type ActivityLevelValue,
+  type BiologicalSexValue,
+  type DietPreferenceValue,
+  type EquipmentTypeValue,
+  type ExperienceLevelValue,
+  type GoalTypeValue,
+  type UnitSystemValue,
+} from "@/lib/onboarding";
+
+const emptySubscribe = () => () => {};
+
+const FIELD_CLASS =
+  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25";
+
+const LABEL_CLASS = "text-xs font-medium text-muted-foreground";
+
+export interface ProfileFormInitialValues {
+  name: string;
+  username: string;
+  dateOfBirth: string;
+  sex: BiologicalSexValue | "";
+  unitSystem: UnitSystemValue;
+  timezone: string;
+  hasSavedTimezone: boolean;
+  heightCm: number | null;
+  startingWeightKg: number | null;
+  targetWeightKg: number | null;
+  activityLevel: ActivityLevelValue;
+  goal: GoalTypeValue;
+  weeklyRateKg: number | null;
+  experienceLevel: ExperienceLevelValue | "";
+  trainingDaysPerWeek: number | null;
+  equipment: EquipmentTypeValue | "";
+  injuries: string[];
+  medicalNotes: string;
+  dietPreference: DietPreferenceValue;
+  allergies: string[];
+  dislikedFoods: string[];
+  cuisinePreferences: string[];
+  mealsPerDay: number | null;
+  maxCookMinutes: number | null;
+  targetSleepHours: number | null;
+  customWaterMl: number | null;
+  waistCm: number | null;
+  neckCm: number | null;
+  hipCm: number | null;
+}
+
+interface ProfileFormProps {
+  mode: SaveProfileMode;
+  initial: ProfileFormInitialValues;
+  todayIso: string;
+}
+
+function parsePositiveFloat(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
+function parseOptionalInt(raw: string): number | null {
+  const value = parsePositiveFloat(raw);
+  return value === null ? null : Math.round(value);
+}
+
+function formatNum(value: number | null, decimals = 1): string {
+  if (value === null) return "";
+  return String(roundTo(value, decimals));
+}
+
+function convertField(
+  raw: string,
+  converter: (val: number) => number,
+  decimals: number,
+): string {
+  const parsed = parsePositiveFloat(raw);
+  if (parsed === null) return "";
+  return String(roundTo(converter(parsed), decimals));
+}
+
+export function ProfileForm({ mode, initial, todayIso }: ProfileFormProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  const browserTimezone = useSyncExternalStore(
+    emptySubscribe,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    () => initial.timezone || "UTC",
+  );
+
+  const initialIsImperial = initial.unitSystem === "IMPERIAL";
+  const initialFtIn =
+    initial.heightCm !== null ? cmToFtIn(initial.heightCm) : null;
+
+  const [unit, setUnit] = useState<UnitSystemValue>(initial.unitSystem);
+  const [name, setName] = useState(initial.name);
+  const [username, setUsername] = useState(initial.username);
+  const [dateOfBirth, setDateOfBirth] = useState(initial.dateOfBirth);
+  const [sex, setSex] = useState<BiologicalSexValue | "">(initial.sex);
+  const [customTimezone, setCustomTimezone] = useState(
+    initial.hasSavedTimezone ? initial.timezone : "",
+  );
+
+  const [heightCmText, setHeightCmText] = useState(
+    initial.heightCm !== null ? formatNum(initial.heightCm, 1) : "",
+  );
+  const [heightFtText, setHeightFtText] = useState(
+    initialFtIn ? String(initialFtIn.feet) : "",
+  );
+  const [heightInText, setHeightInText] = useState(
+    initialFtIn ? String(initialFtIn.inches) : "",
+  );
+
+  const [currentWeightText, setCurrentWeightText] = useState(
+    initial.startingWeightKg !== null
+      ? formatNum(
+          initialIsImperial
+            ? kgToLb(initial.startingWeightKg)
+            : initial.startingWeightKg,
+          1,
+        )
+      : "",
+  );
+  const [targetWeightText, setTargetWeightText] = useState(
+    initial.targetWeightKg !== null
+      ? formatNum(
+          initialIsImperial
+            ? kgToLb(initial.targetWeightKg)
+            : initial.targetWeightKg,
+          1,
+        )
+      : "",
+  );
+
+  const [activityLevel, setActivityLevel] = useState<ActivityLevelValue>(
+    initial.activityLevel,
+  );
+  const [goal, setGoal] = useState<GoalTypeValue>(initial.goal);
+  const [weeklyRateText, setWeeklyRateText] = useState(() => {
+    const baseRate = initial.weeklyRateKg ?? 0.5;
+    return initialIsImperial
+      ? formatNum(kgToLb(baseRate), 1)
+      : formatNum(baseRate, 2);
+  });
+
+  const [experienceLevel, setExperienceLevel] = useState<
+    ExperienceLevelValue | ""
+  >(initial.experienceLevel);
+  const [trainingDaysText, setTrainingDaysText] = useState(
+    initial.trainingDaysPerWeek !== null
+      ? String(initial.trainingDaysPerWeek)
+      : "",
+  );
+  const [equipment, setEquipment] = useState<EquipmentTypeValue | "">(
+    initial.equipment,
+  );
+  const [injuriesText, setInjuriesText] = useState(initial.injuries.join(", "));
+  const [medicalNotes, setMedicalNotes] = useState(initial.medicalNotes);
+
+  const [dietPreference, setDietPreference] = useState<DietPreferenceValue>(
+    initial.dietPreference,
+  );
+  const [allergiesText, setAllergiesText] = useState(
+    initial.allergies.join(", "),
+  );
+  const [dislikedFoodsText, setDislikedFoodsText] = useState(
+    initial.dislikedFoods.join(", "),
+  );
+  const [cuisineText, setCuisineText] = useState(
+    initial.cuisinePreferences.join(", "),
+  );
+  const [mealsPerDayText, setMealsPerDayText] = useState(
+    initial.mealsPerDay !== null ? String(initial.mealsPerDay) : "",
+  );
+  const [maxCookMinutesText, setMaxCookMinutesText] = useState(
+    initial.maxCookMinutes !== null ? String(initial.maxCookMinutes) : "",
+  );
+  const [targetSleepText, setTargetSleepText] = useState(
+    initial.targetSleepHours !== null
+      ? formatNum(initial.targetSleepHours, 1)
+      : "",
+  );
+  const [customWaterText, setCustomWaterText] = useState(
+    initial.customWaterMl !== null
+      ? initialIsImperial
+        ? formatNum(mlToOz(initial.customWaterMl), 0)
+        : String(initial.customWaterMl)
+      : "",
+  );
+
+  const [waistText, setWaistText] = useState(
+    initial.waistCm !== null
+      ? formatNum(
+          initialIsImperial ? cmToIn(initial.waistCm) : initial.waistCm,
+          1,
+        )
+      : "",
+  );
+  const [neckText, setNeckText] = useState(
+    initial.neckCm !== null
+      ? formatNum(
+          initialIsImperial ? cmToIn(initial.neckCm) : initial.neckCm,
+          1,
+        )
+      : "",
+  );
+  const [hipText, setHipText] = useState(
+    initial.hipCm !== null
+      ? formatNum(
+          initialIsImperial ? cmToIn(initial.hipCm) : initial.hipCm,
+          1,
+        )
+      : "",
+  );
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const effectiveTimezone = customTimezone.trim() || browserTimezone || "UTC";
+
+  function handleUnitSwitch(nextUnit: UnitSystemValue) {
+    if (nextUnit === unit) return;
+
+    if (nextUnit === "IMPERIAL") {
+      const cm = parsePositiveFloat(heightCmText);
+      if (cm !== null) {
+        const { feet, inches } = cmToFtIn(cm);
+        setHeightFtText(String(feet));
+        setHeightInText(String(inches));
+      } else {
+        setHeightFtText("");
+        setHeightInText("");
+      }
+      setCurrentWeightText((v) => convertField(v, kgToLb, 1));
+      setTargetWeightText((v) => convertField(v, kgToLb, 1));
+      setWeeklyRateText((v) => convertField(v, kgToLb, 1));
+      setCustomWaterText((v) => convertField(v, mlToOz, 0));
+      setWaistText((v) => convertField(v, cmToIn, 1));
+      setNeckText((v) => convertField(v, cmToIn, 1));
+      setHipText((v) => convertField(v, cmToIn, 1));
+    } else {
+      const ft = parsePositiveFloat(heightFtText) ?? 0;
+      const inches = parsePositiveFloat(heightInText) ?? 0;
+      if (heightFtText.trim() || heightInText.trim()) {
+        setHeightCmText(String(roundTo(ftInToCm(ft, inches), 1)));
+      } else {
+        setHeightCmText("");
+      }
+      setCurrentWeightText((v) => convertField(v, lbToKg, 1));
+      setTargetWeightText((v) => convertField(v, lbToKg, 1));
+      setWeeklyRateText((v) => convertField(v, lbToKg, 2));
+      setCustomWaterText((v) => convertField(v, ozToMl, 0));
+      setWaistText((v) => convertField(v, inToCm, 1));
+      setNeckText((v) => convertField(v, inToCm, 1));
+      setHipText((v) => convertField(v, inToCm, 1));
+    }
+
+    setUnit(nextUnit);
+  }
+
+  const canonical = useMemo(() => {
+    const isImperial = unit === "IMPERIAL";
+
+    let heightCm: number | null = null;
+    if (isImperial) {
+      const ft = parsePositiveFloat(heightFtText);
+      const inches = parsePositiveFloat(heightInText);
+      if (ft !== null || inches !== null) {
+        heightCm = roundTo(ftInToCm(ft ?? 0, inches ?? 0), 1);
+      }
+    } else {
+      heightCm = parsePositiveFloat(heightCmText);
+    }
+
+    const curRaw = parsePositiveFloat(currentWeightText);
+    const tgtRaw = parsePositiveFloat(targetWeightText);
+    const rateRaw = parsePositiveFloat(weeklyRateText);
+    const waterRaw = parsePositiveFloat(customWaterText);
+    const waistRaw = parsePositiveFloat(waistText);
+    const neckRaw = parsePositiveFloat(neckText);
+    const hipRaw = parsePositiveFloat(hipText);
+
+    return {
+      heightCm,
+      startingWeightKg:
+        curRaw === null ? null : roundTo(isImperial ? lbToKg(curRaw) : curRaw, 1),
+      targetWeightKg:
+        tgtRaw === null ? null : roundTo(isImperial ? lbToKg(tgtRaw) : tgtRaw, 1),
+      weeklyRateKg:
+        goal === "MAINTAIN"
+          ? 0
+          : rateRaw === null
+            ? null
+            : roundTo(isImperial ? lbToKg(rateRaw) : rateRaw, 2),
+      customWaterMl:
+        waterRaw === null
+          ? null
+          : Math.round(isImperial ? ozToMl(waterRaw) : waterRaw),
+      waistCm:
+        waistRaw === null
+          ? null
+          : roundTo(isImperial ? inToCm(waistRaw) : waistRaw, 1),
+      neckCm:
+        neckRaw === null
+          ? null
+          : roundTo(isImperial ? inToCm(neckRaw) : neckRaw, 1),
+      hipCm:
+        hipRaw === null
+          ? null
+          : roundTo(isImperial ? inToCm(hipRaw) : hipRaw, 1),
+    };
+  }, [
+    unit,
+    heightCmText,
+    heightFtText,
+    heightInText,
+    currentWeightText,
+    targetWeightText,
+    weeklyRateText,
+    customWaterText,
+    waistText,
+    neckText,
+    hipText,
+    goal,
+  ]);
+
+  const referenceDate = useMemo(
+    () => new Date(`${todayIso}T00:00:00Z`),
+    [todayIso],
+  );
+
+  const preview = useMemo(
+    () =>
+      computeLivePreview(
+        {
+          dateOfBirth,
+          sex,
+          heightCm: canonical.heightCm,
+          startingWeightKg: canonical.startingWeightKg,
+          targetWeightKg: canonical.targetWeightKg,
+          activityLevel,
+          goal,
+          weeklyRateKg: canonical.weeklyRateKg,
+          customWaterMl: canonical.customWaterMl,
+          waistCm: canonical.waistCm,
+          neckCm: canonical.neckCm,
+          hipCm: canonical.hipCm,
+        },
+        referenceDate,
+      ),
+    [dateOfBirth, sex, canonical, activityLevel, goal, referenceDate],
+  );
+
+  const weightUnitLabel = unit === "IMPERIAL" ? "lb" : "kg";
+  const lengthUnitLabel = unit === "IMPERIAL" ? "in" : "cm";
+  const waterUnitLabel = unit === "IMPERIAL" ? "fl oz" : "ml";
+
+  const macroTotalKcal =
+    preview.proteinG !== null &&
+    preview.carbsG !== null &&
+    preview.fatG !== null
+      ? Math.max(
+          1,
+          preview.proteinG * 4 + preview.carbsG * 4 + preview.fatG * 9,
+        )
+      : 1;
+  const proteinPct =
+    preview.proteinG !== null
+      ? Math.round(((preview.proteinG * 4) / macroTotalKcal) * 100)
+      : 0;
+  const carbsPct =
+    preview.carbsG !== null
+      ? Math.round(((preview.carbsG * 4) / macroTotalKcal) * 100)
+      : 0;
+  const fatPct =
+    preview.fatG !== null ? Math.max(0, 100 - proteinPct - carbsPct) : 0;
+
+  const displayedWater =
+    preview.suggestedWaterMl === null
+      ? null
+      : unit === "IMPERIAL"
+        ? `${Math.round(mlToOz(preview.suggestedWaterMl))} fl oz`
+        : `${preview.suggestedWaterMl} ml`;
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+    setFieldErrors({});
+
+    const cleanedUsername = username.trim().replace(/^@+/, "");
+
+    const payload = {
+      name: name.trim(),
+      username: cleanedUsername ? cleanedUsername.toLowerCase() : null,
+      dateOfBirth: dateOfBirth.trim(),
+      sex,
+      unitSystem: unit,
+      timezone: effectiveTimezone,
+      heightCm: canonical.heightCm ?? NaN,
+      startingWeightKg: canonical.startingWeightKg ?? NaN,
+      targetWeightKg: canonical.targetWeightKg ?? NaN,
+      activityLevel,
+      goal,
+      weeklyRateKg: canonical.weeklyRateKg ?? 0,
+      experienceLevel: experienceLevel || null,
+      trainingDaysPerWeek: parseOptionalInt(trainingDaysText),
+      equipment: equipment || null,
+      injuries: parseTagList(injuriesText),
+      medicalNotes: medicalNotes.trim() || null,
+      dietPreference,
+      allergies: parseTagList(allergiesText),
+      dislikedFoods: parseTagList(dislikedFoodsText),
+      cuisinePreferences: parseTagList(cuisineText),
+      mealsPerDay: parseOptionalInt(mealsPerDayText),
+      maxCookMinutes: parseOptionalInt(maxCookMinutesText),
+      targetSleepHours: parsePositiveFloat(targetSleepText),
+      customWaterMl: canonical.customWaterMl,
+      waistCm: canonical.waistCm,
+      neckCm: canonical.neckCm,
+      hipCm: canonical.hipCm,
+    };
+
+    startTransition(async () => {
+      const result = await saveProfileAction(payload, mode);
+      if (!result.ok) {
+        setErrorMessage(result.error);
+        if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+        return;
+      }
+      router.push(result.redirectTo);
+    });
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
+    >
+      {/* Compact mobile live preview ticker */}
+      <div className="sticky top-2 z-20 flex items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-2.5 backdrop-blur lg:hidden">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            Target
+          </p>
+          <p className="font-mono text-sm font-semibold tabular-nums text-viora-emerald">
+            {preview.targetCalories !== null
+              ? `${preview.targetCalories.toLocaleString()} kcal`
+              : "--"}
+          </p>
+        </div>
+        <div className="text-center">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            TDEE
+          </p>
+          <p className="font-mono text-sm font-semibold tabular-nums">
+            {preview.tdee !== null ? preview.tdee.toLocaleString() : "--"}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            BMI
+          </p>
+          <p className="font-mono text-sm font-semibold tabular-nums">
+            {preview.bmi !== null ? preview.bmi.toFixed(1) : "--"}
+          </p>
+        </div>
+      </div>
+
+      {/* Left column: Form sections */}
+      <div className="space-y-6">
+        {errorMessage ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        ) : null}
+
+        {/* Section 1: Basics & Units */}
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight">
+                1. Identity &amp; Units
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Required basics to personalize your calculations and local day
+                boundaries.
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg border border-border bg-muted/50 p-1">
+              {(["METRIC", "IMPERIAL"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => handleUnitSwitch(option)}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                    unit === option
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {option === "METRIC" ? "Metric (kg / cm)" : "Imperial (lb / ft)"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="name" className={LABEL_CLASS}>
+                Display name *
+              </label>
+              <input
+                id="name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                className={FIELD_CLASS}
+                autoComplete="name"
+              />
+              {fieldErrors["name"] ? (
+                <p className="text-xs text-destructive">{fieldErrors["name"]}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="username" className={LABEL_CLASS}>
+                Username (optional)
+              </label>
+              <input
+                id="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g. alex_fit"
+                className={FIELD_CLASS}
+              />
+              {fieldErrors["username"] ? (
+                <p className="text-xs text-destructive">
+                  {fieldErrors["username"]}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="dateOfBirth" className={LABEL_CLASS}>
+                Date of birth *
+              </label>
+              <input
+                id="dateOfBirth"
+                type="date"
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className={FIELD_CLASS}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Used to keep age-factored BMR and safety rules accurate over time.
+              </p>
+              {fieldErrors["dateOfBirth"] ? (
+                <p className="text-xs text-destructive">
+                  {fieldErrors["dateOfBirth"]}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="timezone" className={LABEL_CLASS}>
+                Timezone
+              </label>
+              <input
+                id="timezone"
+                type="text"
+                value={effectiveTimezone}
+                onChange={(e) => setCustomTimezone(e.target.value)}
+                placeholder="Asia/Kolkata"
+                className={FIELD_CLASS}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Sets midnight resets for water, sleep, check-ins, and streaks.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className={LABEL_CLASS}>
+              Biological sex (for BMR &amp; body-fat equations) *
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {BIOLOGICAL_SEXES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setSex(option)}
+                  className={`h-10 rounded-lg border text-sm font-medium transition-colors ${
+                    sex === option
+                      ? "border-primary bg-primary/15 text-viora-emerald"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {option === "MALE"
+                    ? "Male"
+                    : option === "FEMALE"
+                      ? "Female"
+                      : "Other"}
+                </button>
+              ))}
+            </div>
+            {fieldErrors["sex"] ? (
+              <p className="text-xs text-destructive">{fieldErrors["sex"]}</p>
+            ) : null}
+          </div>
+        </section>
+
+        {/* Section 2: Body, Activity & Goal */}
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              2. Body Metrics &amp; Goal
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Every change updates your Live Preview numbers in real time.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {unit === "METRIC" ? (
+              <div className="space-y-1.5">
+                <label htmlFor="heightCm" className={LABEL_CLASS}>
+                  Height (cm) *
+                </label>
+                <input
+                  id="heightCm"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  min="100"
+                  max="250"
+                  value={heightCmText}
+                  onChange={(e) => setHeightCmText(e.target.value)}
+                  placeholder="175"
+                  className={`${FIELD_CLASS} font-mono tabular-nums`}
+                />
+                {fieldErrors["heightCm"] ? (
+                  <p className="text-xs text-destructive">
+                    {fieldErrors["heightCm"]}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <span className={LABEL_CLASS}>Height (ft / in) *</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    aria-label="Height feet"
+                    type="number"
+                    inputMode="numeric"
+                    min="3"
+                    max="8"
+                    value={heightFtText}
+                    onChange={(e) => setHeightFtText(e.target.value)}
+                    placeholder="5 ft"
+                    className={`${FIELD_CLASS} font-mono tabular-nums`}
+                  />
+                  <input
+                    aria-label="Height inches"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="0"
+                    max="11"
+                    value={heightInText}
+                    onChange={(e) => setHeightInText(e.target.value)}
+                    placeholder="9 in"
+                    className={`${FIELD_CLASS} font-mono tabular-nums`}
+                  />
+                </div>
+                {fieldErrors["heightCm"] ? (
+                  <p className="text-xs text-destructive">
+                    {fieldErrors["heightCm"]}
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="currentWeight" className={LABEL_CLASS}>
+                Current weight ({weightUnitLabel}) *
+              </label>
+              <input
+                id="currentWeight"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                value={currentWeightText}
+                onChange={(e) => setCurrentWeightText(e.target.value)}
+                placeholder={unit === "IMPERIAL" ? "165" : "75"}
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+              {fieldErrors["startingWeightKg"] ? (
+                <p className="text-xs text-destructive">
+                  {fieldErrors["startingWeightKg"]}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="targetWeight" className={LABEL_CLASS}>
+                Target weight ({weightUnitLabel}) *
+              </label>
+              <input
+                id="targetWeight"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                value={targetWeightText}
+                onChange={(e) => setTargetWeightText(e.target.value)}
+                placeholder={unit === "IMPERIAL" ? "154" : "70"}
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+              {fieldErrors["targetWeightKg"] ? (
+                <p className="text-xs text-destructive">
+                  {fieldErrors["targetWeightKg"]}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className={LABEL_CLASS}>Activity level *</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ACTIVITY_LEVELS.map((level) => {
+                const meta = ACTIVITY_META[level];
+                const active = activityLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => setActivityLevel(level)}
+                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      active
+                        ? "border-primary bg-primary/12"
+                        : "border-border bg-background hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-medium ${
+                          active ? "text-viora-emerald" : "text-foreground"
+                        }`}
+                      >
+                        {meta.label}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        x{meta.multiplier}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {meta.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className={LABEL_CLASS}>Primary goal *</span>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {GOAL_TYPES.map((g) => {
+                const meta = GOAL_META[g];
+                const active = goal === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGoal(g)}
+                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      active
+                        ? "border-primary bg-primary/12"
+                        : "border-border bg-background hover:bg-muted/40"
+                    }`}
+                  >
+                    <span
+                      className={`text-sm font-medium ${
+                        active ? "text-viora-emerald" : "text-foreground"
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {meta.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {goal !== "MAINTAIN" ? (
+            <div className="space-y-2 rounded-xl border border-border bg-muted/25 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="weeklyRate" className={LABEL_CLASS}>
+                  Target pace ({weightUnitLabel} / week)
+                </label>
+                <span className="font-mono text-xs font-semibold tabular-nums text-viora-emerald">
+                  {weeklyRateText || "0"} {weightUnitLabel}/wk
+                </span>
+              </div>
+              <input
+                id="weeklyRate"
+                type="range"
+                min={unit === "IMPERIAL" ? "0.2" : "0.1"}
+                max={unit === "IMPERIAL" ? "3.3" : "1.5"}
+                step={unit === "IMPERIAL" ? "0.1" : "0.05"}
+                value={weeklyRateText || "0.5"}
+                onChange={(e) => setWeeklyRateText(e.target.value)}
+                className="w-full accent-emerald-500"
+              />
+              <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>Gentle</span>
+                <span>Sustainable</span>
+                <span>Aggressive</span>
+              </div>
+              {fieldErrors["weeklyRateKg"] ? (
+                <p className="text-xs text-destructive">
+                  {fieldErrors["weeklyRateKg"]}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        {/* Section 3: Training & Safety (Optional) */}
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              3. Training &amp; Safety{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Helps your workout logger and AI coach tailor splits and avoid
+              aggravating movements.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="experienceLevel" className={LABEL_CLASS}>
+                Experience
+              </label>
+              <select
+                id="experienceLevel"
+                value={experienceLevel}
+                onChange={(e) =>
+                  setExperienceLevel(e.target.value as ExperienceLevelValue | "")
+                }
+                className={FIELD_CLASS}
+              >
+                <option value="">Skip for now</option>
+                {EXPERIENCE_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {EXPERIENCE_META[lvl]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="trainingDays" className={LABEL_CLASS}>
+                Training days / week
+              </label>
+              <input
+                id="trainingDays"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="7"
+                value={trainingDaysText}
+                onChange={(e) => setTrainingDaysText(e.target.value)}
+                placeholder="4"
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="equipment" className={LABEL_CLASS}>
+                Equipment access
+              </label>
+              <select
+                id="equipment"
+                value={equipment}
+                onChange={(e) =>
+                  setEquipment(e.target.value as EquipmentTypeValue | "")
+                }
+                className={FIELD_CLASS}
+              >
+                <option value="">Skip for now</option>
+                {EQUIPMENT_TYPES.map((eq) => (
+                  <option key={eq} value={eq}>
+                    {EQUIPMENT_META[eq]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="injuries" className={LABEL_CLASS}>
+                Injuries or limitations (comma-separated)
+              </label>
+              <input
+                id="injuries"
+                type="text"
+                value={injuriesText}
+                onChange={(e) => setInjuriesText(e.target.value)}
+                placeholder="e.g. left knee, lower back"
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="medicalNotes" className={LABEL_CLASS}>
+                Health context notes (non-diagnostic)
+              </label>
+              <input
+                id="medicalNotes"
+                type="text"
+                maxLength={400}
+                value={medicalNotes}
+                onChange={(e) => setMedicalNotes(e.target.value)}
+                placeholder="Optional note for safer coaching nudges"
+                className={FIELD_CLASS}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 4: Nutrition & Recovery */}
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Utensils className="h-4 w-4 text-viora-cyan" />
+            <h2 className="text-base font-semibold tracking-tight">
+              4. Nutrition &amp; Recovery Preferences
+            </h2>
+          </div>
+
+          <div className="space-y-2">
+            <span className={LABEL_CLASS}>Diet preference *</span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {DIET_PREFERENCES.map((pref) => (
+                <button
+                  key={pref}
+                  type="button"
+                  onClick={() => setDietPreference(pref)}
+                  className={`h-10 rounded-lg border px-2 text-xs font-medium transition-colors sm:text-sm ${
+                    dietPreference === pref
+                      ? "border-primary bg-primary/15 text-viora-emerald"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {DIET_META[pref]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="allergies" className={LABEL_CLASS}>
+                Allergies (comma-separated)
+              </label>
+              <input
+                id="allergies"
+                type="text"
+                value={allergiesText}
+                onChange={(e) => setAllergiesText(e.target.value)}
+                placeholder="peanuts, shellfish"
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="dislikedFoods" className={LABEL_CLASS}>
+                Disliked foods
+              </label>
+              <input
+                id="dislikedFoods"
+                type="text"
+                value={dislikedFoodsText}
+                onChange={(e) => setDislikedFoodsText(e.target.value)}
+                placeholder="mushrooms, olives"
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="cuisines" className={LABEL_CLASS}>
+                Preferred cuisines
+              </label>
+              <input
+                id="cuisines"
+                type="text"
+                value={cuisineText}
+                onChange={(e) => setCuisineText(e.target.value)}
+                placeholder="North Indian, Mediterranean"
+                className={FIELD_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div className="space-y-1.5">
+              <label htmlFor="mealsPerDay" className={LABEL_CLASS}>
+                Meals / day
+              </label>
+              <input
+                id="mealsPerDay"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="8"
+                value={mealsPerDayText}
+                onChange={(e) => setMealsPerDayText(e.target.value)}
+                placeholder="3"
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="maxCookMinutes" className={LABEL_CLASS}>
+                Max cook (min)
+              </label>
+              <input
+                id="maxCookMinutes"
+                type="number"
+                inputMode="numeric"
+                min="5"
+                max="180"
+                value={maxCookMinutesText}
+                onChange={(e) => setMaxCookMinutesText(e.target.value)}
+                placeholder="30"
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="targetSleep" className={LABEL_CLASS}>
+                Sleep target (hrs)
+              </label>
+              <input
+                id="targetSleep"
+                type="number"
+                inputMode="decimal"
+                step="0.5"
+                min="4"
+                max="12"
+                value={targetSleepText}
+                onChange={(e) => setTargetSleepText(e.target.value)}
+                placeholder="8"
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="customWater" className={LABEL_CLASS}>
+                Water target ({waterUnitLabel})
+              </label>
+              <input
+                id="customWater"
+                type="number"
+                inputMode="numeric"
+                value={customWaterText}
+                onChange={(e) => setCustomWaterText(e.target.value)}
+                placeholder="Auto"
+                className={`${FIELD_CLASS} font-mono tabular-nums`}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 5: Optional tape baseline (onboarding only) */}
+        {mode === "onboarding" ? (
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-viora-amber" />
+              <h2 className="text-base font-semibold tracking-tight">
+                5. Baseline Tape Measurements{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </h2>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Add waist and neck (plus hip for female estimates) to unlock U.S.
+              Navy body-fat % right away. You can log full 12-point measurements
+              later.
+            </p>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <label htmlFor="waist" className={LABEL_CLASS}>
+                  Waist ({lengthUnitLabel})
+                </label>
+                <input
+                  id="waist"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  value={waistText}
+                  onChange={(e) => setWaistText(e.target.value)}
+                  placeholder={unit === "IMPERIAL" ? "32" : "81"}
+                  className={`${FIELD_CLASS} font-mono tabular-nums`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="neck" className={LABEL_CLASS}>
+                  Neck ({lengthUnitLabel})
+                </label>
+                <input
+                  id="neck"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  value={neckText}
+                  onChange={(e) => setNeckText(e.target.value)}
+                  placeholder={unit === "IMPERIAL" ? "15" : "38"}
+                  className={`${FIELD_CLASS} font-mono tabular-nums`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="hip" className={LABEL_CLASS}>
+                  Hip ({lengthUnitLabel})
+                </label>
+                <input
+                  id="hip"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  value={hipText}
+                  onChange={(e) => setHipText(e.target.value)}
+                  placeholder={unit === "IMPERIAL" ? "38" : "96"}
+                  className={`${FIELD_CLASS} font-mono tabular-nums`}
+                />
+              </div>
+            </div>
+          </section>
+        ) : (
+          <p className="rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs text-muted-foreground">
+            Tape measurements and body-fat trends will be managed in{" "}
+            <code className="text-foreground">/measurements</code> once that
+            module lands on Day 9.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-[11px] text-muted-foreground">
+            Calculations are educational fitness estimates, not medical advice.
+          </p>
+          <Button
+            type="submit"
+            disabled={isPending}
+            className="h-11 min-w-[200px] gap-2 px-6"
+          >
+            {isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Saving profile...
+              </>
+            ) : (
+              <>
+                {mode === "onboarding" ? "Complete setup" : "Save changes"}
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* Right column: Sticky Real-Time Live Preview Card */}
+      <aside className="space-y-4 rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-6">
+        <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+          <div className="flex items-center gap-2">
+            <Target className="h-4 w-4 text-viora-emerald" />
+            <h2 className="text-sm font-semibold tracking-tight">
+              Live Preview
+            </h2>
+          </div>
+          <span className="rounded-full border border-viora-emerald/30 bg-viora-emerald/10 px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-viora-emerald">
+            Real-time
+          </span>
+        </div>
+
+        {/* Hero Calorie Target */}
+        <div className="space-y-1 rounded-xl border border-border bg-background/60 p-4">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5 text-viora-amber" />
+              Daily calorie target
+            </span>
+            {preview.dailyDelta !== null ? (
+              <span className="font-mono text-[11px] tabular-nums text-foreground">
+                {preview.dailyDelta === 0
+                  ? "At maintenance"
+                  : `${preview.dailyDelta > 0 ? "+" : ""}${preview.dailyDelta} kcal/d`}
+              </span>
+            ) : null}
+          </div>
+
+          {preview.targetCalories !== null ? (
+            <>
+              <p className="font-mono text-3xl font-bold tracking-tight tabular-nums text-viora-emerald">
+                {preview.targetCalories.toLocaleString()}
+                <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                  kcal
+                </span>
+              </p>
+              <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                Range: {preview.calorieMin?.toLocaleString()} -{" "}
+                {preview.calorieMax?.toLocaleString()} kcal/day
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Add {preview.missingFields.join(", ")} to unlock live targets.
+            </p>
+          )}
+        </div>
+
+        {/* Core KPI Grid */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-xl border border-border bg-background/60 p-3">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              BMI
+            </p>
+            <p className="mt-1 font-mono text-lg font-semibold tabular-nums">
+              {preview.bmi !== null ? preview.bmi.toFixed(1) : "--"}
+            </p>
+            <p className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-muted-foreground">
+              {preview.bmiCategory ?? "Pending"}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-background/60 p-3">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              BMR
+            </p>
+            <p className="mt-1 font-mono text-lg font-semibold tabular-nums">
+              {preview.bmr !== null ? preview.bmr.toLocaleString() : "--"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">kcal / day</p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-background/60 p-3">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              TDEE
+            </p>
+            <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-viora-cyan">
+              {preview.tdee !== null ? preview.tdee.toLocaleString() : "--"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">
+              x{ACTIVITY_META[activityLevel].multiplier}
+            </p>
+          </div>
+        </div>
+
+        {/* Macro Split */}
+        {preview.proteinG !== null &&
+        preview.carbsG !== null &&
+        preview.fatG !== null ? (
+          <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-3.5">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              Estimated macro split
+            </p>
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="bg-viora-emerald transition-all"
+                style={{ width: `${proteinPct}%` }}
+              />
+              <div
+                className="bg-viora-cyan transition-all"
+                style={{ width: `${carbsPct}%` }}
+              />
+              <div
+                className="bg-viora-amber transition-all"
+                style={{ width: `${fatPct}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
+              <div>
+                <p className="text-[10px] font-sans text-muted-foreground">
+                  Protein
+                </p>
+                <p className="font-semibold text-viora-emerald">
+                  {preview.proteinG}g
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-sans text-muted-foreground">
+                  Carbs
+                </p>
+                <p className="font-semibold text-viora-cyan">
+                  {preview.carbsG}g
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-sans text-muted-foreground">
+                  Fat
+                </p>
+                <p className="font-semibold text-viora-amber">
+                  {preview.fatG}g
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Target Date Projection */}
+        <div className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 text-viora-emerald" />
+            Estimated target date
+          </div>
+          {preview.estimatedTargetDate ? (
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {preview.estimatedTargetDate}
+              </p>
+              {preview.estimatedWeeks !== null && preview.estimatedWeeks > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  ~{preview.estimatedWeeks} wks
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {preview.directionWarning ??
+                "Enter current weight, target weight, and goal to project."}
+            </p>
+          )}
+          {preview.estimatedTargetDate && preview.directionWarning ? (
+            <p className="text-[11px] text-viora-amber">
+              {preview.directionWarning}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Water & Body Fat */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl border border-border bg-background/60 p-3">
+            <div className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <Droplets className="h-3 w-3 text-viora-cyan" />
+              Water
+            </div>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums">
+              {displayedWater ?? "--"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-background/60 p-3">
+            <div className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <Ruler className="h-3 w-3 text-viora-amber" />
+              Navy BF%
+            </div>
+            <p className="mt-1 font-mono text-sm font-semibold tabular-nums">
+              {preview.navyBodyFatPct !== null
+                ? `${preview.navyBodyFatPct}%`
+                : "--"}
+            </p>
+          </div>
+        </div>
+
+        {/* Safety / Age notice */}
+        {preview.safetyNote ? (
+          <div className="flex items-start gap-2 rounded-xl border border-viora-amber/40 bg-viora-amber/10 px-3 py-2.5 text-[11px] leading-relaxed text-viora-amber">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{preview.safetyNote}</span>
+          </div>
+        ) : null}
+
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
+          Mifflin-St Jeor baseline BMR &middot; switches to adaptive TDEE on Day
+          6 as weight and food logs accumulate.
+          {preview.ageYears !== null ? ` Age: ${preview.ageYears}.` : ""}
+        </p>
+      </aside>
+    </form>
+  );
+}

@@ -15,6 +15,7 @@ if (existsSync(rootEnvPath)) {
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@viora/db"],
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
   turbopack: {
     rules: {
       "*.css": {
