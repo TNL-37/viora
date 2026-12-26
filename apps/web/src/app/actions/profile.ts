@@ -204,6 +204,6 @@ export async function saveProfileAction(
   return {
     ok: true,
     redirectTo:
-      mode === "onboarding" ? "/settings?welcome=1" : "/settings?saved=1",
+      mode === "onboarding" ? "/dashboard?welcome=1" : "/settings?saved=1",
   };
 }
