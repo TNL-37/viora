@@ -28,6 +28,7 @@ export const config = {
     "/dashboard/:path*",
     "/logs/:path*",
     "/measurements/:path*",
+    "/feedback/:path*",
     "/settings/:path*",
   ],
 };

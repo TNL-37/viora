@@ -1,10 +1,15 @@
 import Link from "next/link";
-import { Activity, Ruler, Settings } from "lucide-react";
+import { Activity, LayoutDashboard, MessageSquarePlus, Ruler, Settings } from "lucide-react";
 import { signOut } from "@/auth";
 import { NavSyncBadge } from "@/components/nav-sync-badge";
 import { Button } from "@/components/ui/button";
 
-export type AppNavSection = "logs" | "measurements" | "settings";
+export type AppNavSection =
+  | "dashboard"
+  | "logs"
+  | "measurements"
+  | "settings"
+  | "feedback";
 
 interface AppNavProps {
   active: AppNavSection;
@@ -14,17 +19,20 @@ interface AppNavProps {
 }
 
 const NAV_ITEMS: Array<{
-  key: AppNavSection;
+  key: Exclude<AppNavSection, "feedback">;
   href: string;
   label: string;
   Icon: typeof Activity;
 }> = [
+  { key: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { key: "logs", href: "/logs", label: "Daily Logs", Icon: Activity },
   { key: "measurements", href: "/measurements", label: "Measurements", Icon: Ruler },
   { key: "settings", href: "/settings", label: "Settings", Icon: Settings },
 ];
 
 export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
+  const feedbackActive = active === "feedback";
+
   return (
     <header className="mb-6 space-y-4 border-b border-border pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -40,6 +48,18 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
 
         <div className="flex flex-wrap items-center gap-2">
           <NavSyncBadge />
+          <Link
+            href="/feedback"
+            aria-current={feedbackActive ? "page" : undefined}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+              feedbackActive
+                ? "border-viora-emerald/40 bg-viora-emerald/15 text-viora-emerald"
+                : "border-border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" />
+            <span>Feedback</span>
+          </Link>
           <Link
             href="/"
             className="inline-flex h-8 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"

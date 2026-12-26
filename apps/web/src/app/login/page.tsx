@@ -10,8 +10,13 @@ type LoginPageProps = {
 };
 
 function getSafeCallbackUrl(raw?: string): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
-    return "/";
+  if (
+    !raw ||
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.includes("\\")
+  ) {
+    return "/dashboard";
   }
   return raw;
 }
@@ -44,7 +49,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               href={callbackUrl}
               className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Continue to VIORA
+              Open Dashboard
             </Link>
             <form
               action={async () => {
