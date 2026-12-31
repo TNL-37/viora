@@ -18,7 +18,7 @@ export type SyncScope =
   | "water"
   | "sleep"
   | "checkin"
-  | "measurements" | "nutrition" | "workouts" | "coach"
+  | "measurements" | "nutrition" | "workouts" | "coach" | "planner"
   | "all";
 
 export interface SyncMessage {

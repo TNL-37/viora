@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   Activity,
+  CalendarDays,
   Dumbbell,
   MessageSquareText,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 export type AppNavSection =
   | "dashboard"
   | "nutrition"
+  | "planner"
   | "workouts"
   | "coach"
   | "logs"
@@ -38,6 +40,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { key: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { key: "nutrition", href: "/nutrition", label: "Nutrition", Icon: UtensilsCrossed },
+  { key: "planner", href: "/planner", label: "Planner", Icon: CalendarDays },
   { key: "workouts", href: "/workouts", label: "Workouts", Icon: Dumbbell },
   { key: "coach", href: "/coach", label: "Coach", Icon: MessageSquareText },
   { key: "logs", href: "/logs", label: "Daily Logs", Icon: Activity },
