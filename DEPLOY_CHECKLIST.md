@@ -43,3 +43,9 @@ Configure all required server-side secrets in Vercel (do **not** commit `.env`):
   - Ask `/coach` a question referencing your latest logs and verify structured evidence bullets + next step render.
   - Inspect `/analytics` across `14D / 30D / 90D / 1Y` and download a JSON backup + CSV from `/settings` or `/analytics`.
 - **Privacy & Security Note:** No offline caching Service Worker is registered intentionally so private health records and session cookies do not persist stale across sign-outs or deployments.
+
+## 5. Google OAuth Consent Screen & Social Preview
+- **Privacy Policy URL:** `https://<your-production-domain>/privacy`
+- **Terms of Service URL:** `https://<your-production-domain>/terms`
+- **OpenGraph Social Preview:** `GET /opengraph-image` -> `200` (`image/png`, 1200x630)
+- **Automated CI:** GitHub Actions (`.github/workflows/ci.yml`) runs `db:generate`, `typecheck`, `lint`, and `test` on pushes and PRs to `main`.

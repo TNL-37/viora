@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -34,6 +35,7 @@ export default async function WorkoutsPage({ searchParams }: WorkoutsPageProps) 
         title="Workouts & Progression"
         description={"Build templates, log sets with auto-save and PR detection, and get readiness-gated progression targets \u2014 with injury-safe exercise swaps."}
       />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/60 px-4 py-2.5 text-xs text-muted-foreground"><span>Want estimated 1RM curves and muscle volume trends?</span><Link href="/analytics" className="font-medium text-viora-amber hover:underline">Open Analytics Lab &rarr;</Link></div>
       <WorkoutsWorkspace data={data} />
     </main>
   );

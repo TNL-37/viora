@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -34,6 +35,7 @@ export default async function NutritionPage({ searchParams }: NutritionPageProps
         title="Nutrition & Meals"
         description={"Search your library, millions of global foods, or estimate any cuisine with AI \u2014 with calorie uncertainty bands and deterministic allergen checks."}
       />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/60 px-4 py-2.5 text-xs text-muted-foreground"><span>Planning meals for the whole week?</span><Link href="/planner" className="font-medium text-viora-cyan hover:underline">Open Weekly Meal Planner &rarr;</Link></div>
       <NutritionWorkspace data={data} />
     </main>
   );

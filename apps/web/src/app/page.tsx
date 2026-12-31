@@ -177,6 +177,8 @@ export default async function HomePage() {
             <Link href={isSignedIn ? "/settings" : "/login?callbackUrl=/settings"} className="hover:text-foreground">
               Data Export &amp; Account
             </Link>
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
             <Link href={isSignedIn ? "/feedback" : "/login?callbackUrl=/feedback"} className="hover:text-foreground">
               Feedback
             </Link>

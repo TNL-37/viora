@@ -1,4 +1,6 @@
 import { prisma } from "@viora/db";
+import { MS_PER_DAY, parseIsoDateKey } from "@viora/engine";
+import { getMondayIso } from "@/lib/planner";
 import {
   buildCoachQuickPrompts,
   computeAgeYearsUtc,
@@ -66,6 +68,44 @@ export async function buildCoachContext(
         `${h.title} (${h.dateIso}, ${h.hardSets} sets, ${Math.round(h.totalVolumeKg)} kg${h.prCount > 0 ? `, ${h.prCount} PR` : ""})`,
     );
 
+  const weekStartIso = getMondayIso(logs.todayIso);
+  const weekStartDate = parseIsoDateKey(weekStartIso);
+  const activePlan = weekStartDate
+    ? await prisma.mealPlan.findUnique({
+        where: { userId_weekStart: { userId, weekStart: weekStartDate } },
+        select: {
+          entries: {
+            select: {
+              dayIndex: true,
+              mealType: true,
+              name: true,
+              calories: true,
+              proteinG: true,
+              loggedAt: true,
+            },
+          },
+          groceryItems: {
+            select: { checked: true },
+          },
+        },
+      })
+    : null;
+  const todayUtcMs = parseIsoDateKey(logs.todayIso)?.getTime() ?? 0;
+  const weekStartMs = weekStartDate?.getTime() ?? 0;
+  const todayDayIndex = Math.max(
+    0,
+    Math.min(6, Math.floor((todayUtcMs - weekStartMs) / MS_PER_DAY)),
+  );
+  const todayPlannedMealsSummary = (activePlan?.entries ?? [])
+    .filter((e) => e.dayIndex === todayDayIndex)
+    .map(
+      (e) =>
+        `${e.mealType}: ${e.name} (${Math.round(e.calories)} kcal, ${Math.round(e.proteinG)}g P)${e.loggedAt ? " [logged]" : ""}`,
+    );
+  const groceriesRemainingCount = (activePlan?.groceryItems ?? []).filter(
+    (g) => !g.checked,
+  ).length;
+
   const adaptive = logs.adaptiveTdee;
   const targets = nutrition?.targets ?? null;
 
@@ -110,6 +150,8 @@ export async function buildCoachContext(
     equipment: workouts?.profile.equipment ?? profileRow.equipment,
     injuries: workouts?.profile.injuries ?? profileRow.injuries,
     medicalNotesPresent: Boolean(profileRow.medicalNotes?.trim()),
+    todayPlannedMealsSummary,
+    groceriesRemainingCount,
     todayMealsSummary,
     recentWorkoutsSummary,
   };

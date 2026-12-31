@@ -1,4 +1,4 @@
-import { getGeminiModel } from "@/lib/ai-config";
+import { getGeminiApiKey, getGeminiModel, isGeminiApiConfigured } from "@/lib/ai-config";
 import { z } from "zod";
 import {
   DIET_TYPES,
@@ -13,7 +13,7 @@ import {
 
 const OPEN_FOOD_FACTS_USER_AGENT = "VIORA/0.1 (nutrition-lookup)";
 export function isGeminiConfigured(): boolean {
-  return Boolean(process.env["GEMINI_API_KEY"]?.trim());
+  return isGeminiApiConfigured();
 }
 
 function asFiniteNumber(val: unknown): number | null {
@@ -250,7 +250,7 @@ export async function estimateMealWithGemini(
   mealDescription: string,
   profile: { allergies: readonly string[]; dietPreference: DietPreference },
 ): Promise<AiEstimateResult> {
-  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return {
       ok: false,
@@ -434,7 +434,7 @@ export async function estimateMealFromPhotoWithGemini(params: {
   note?: string;
   profile: { allergies: readonly string[]; dietPreference: DietPreference };
 }): Promise<AiVisionEstimateResult> {
-  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return {
       ok: false,
