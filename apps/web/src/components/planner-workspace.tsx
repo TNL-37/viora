@@ -489,11 +489,19 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                   {dayEntries[0]?.dateIso ?? ""}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-background/60 px-3 py-1.5 font-mono text-[11px]">
-                <strong className="text-foreground">{Math.round(dayTotals.calories)}</strong>
-                <span className="text-muted-foreground">
-                  /{plan.targetCalories} kcal &middot; P {Math.round(dayTotals.proteinG)}g &middot; C {Math.round(dayTotals.carbsG)}g &middot; F {Math.round(dayTotals.fatG)}g
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="rounded-lg border border-border bg-background/60 px-3 py-1.5 font-mono text-[11px]">
+                  <strong className="text-foreground">{Math.round(dayTotals.calories)}</strong>
+                  <span className="text-muted-foreground">
+                    /{plan.targetCalories} kcal &middot; P {Math.round(dayTotals.proteinG)}g &middot; C {Math.round(dayTotals.carbsG)}g &middot; F {Math.round(dayTotals.fatG)}g
+                  </span>
+                </div>
+                <Link
+                  href="/coach"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-viora-emerald/35 bg-viora-emerald/10 px-2.5 text-[11px] font-medium text-viora-emerald hover:bg-viora-emerald/20 print:hidden"
+                >
+                  Ask Coach
+                </Link>
               </div>
             </div>
 

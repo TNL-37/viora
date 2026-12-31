@@ -51,6 +51,8 @@ export interface CoachSnapshot {
   medicalNotesPresent: boolean;
   todayMealsSummary: string[];
   recentWorkoutsSummary: string[];
+  todayPlannedMealsSummary?: string[];
+  groceriesRemainingCount?: number;
 }
 
 export interface CoachStructuredMeta {

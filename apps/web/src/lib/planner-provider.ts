@@ -1,4 +1,4 @@
-import { getGeminiModel } from "@/lib/ai-config";
+import { getGeminiApiKey, getGeminiModel, isGeminiApiConfigured } from "@/lib/ai-config";
 import { DIET_TYPES, MEAL_TYPES, normalizeAllergens, round1, type MealType } from "@/lib/nutrition";
 import {
   GROCERY_CATEGORIES,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/planner";
 
 export function isPlannerAiConfigured(): boolean {
-  return Boolean(process.env["GEMINI_API_KEY"]?.trim());
+  return isGeminiApiConfigured();
 }
 
 export interface GeneratedMealDraft {
@@ -150,7 +150,7 @@ export async function generateWeeklyPlanWithGemini(params: {
   profile: PlannerProfileContext;
   focusNote?: string;
 }): Promise<WeekPlanGenResult> {
-  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return {
       ok: false,
@@ -253,7 +253,7 @@ export async function generateSwapMealWithGemini(params: {
   };
   note?: string;
 }): Promise<SwapMealGenResult> {
-  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return {
       ok: false,

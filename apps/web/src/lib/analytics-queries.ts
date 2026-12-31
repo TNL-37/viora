@@ -17,6 +17,7 @@ import {
 } from "@/lib/analytics";
 import { getIsoDateInTimezone } from "@/lib/logging";
 import { getLogsPageData } from "@/lib/logging-queries";
+import { parseIngredientsJson } from "@/lib/planner";
 import { MUSCLE_LABELS, computeCheckInReadiness, type MuscleGroup } from "@/lib/workouts";
 
 function averageOf(values: number[]): number | null {
@@ -484,7 +485,7 @@ export async function getAnalyticsPageData(
  * Generates strictly allow-listed user exports (no credentials/tokens/sessions).
  */
 export async function buildUserExportJson(userId: string, scope: ExportScope) {
-  const [user, profile, weights, measurements, meals, workouts, water, sleep, checkIns] =
+  const [user, profile, weights, measurements, meals, workouts, water, sleep, checkIns, mealPlans, coachMessages] =
     await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
@@ -620,6 +621,68 @@ export async function buildUserExportJson(userId: string, scope: ExportScope) {
             select: { date: true, energy: true, soreness: true, stress: true, note: true },
           })
         : Promise.resolve([]),
+      scope === "all"
+        ? prisma.mealPlan.findMany({
+            where: { userId },
+            orderBy: { weekStart: "asc" },
+            select: {
+              weekStart: true,
+              targetCalories: true,
+              targetProteinG: true,
+              targetCarbsG: true,
+              targetFatG: true,
+              dietPreference: true,
+              summary: true,
+              model: true,
+              createdAt: true,
+              updatedAt: true,
+              entries: {
+                orderBy: [{ dayIndex: "asc" }, { mealType: "asc" }],
+                select: {
+                  dayIndex: true,
+                  mealType: true,
+                  name: true,
+                  cuisineRegion: true,
+                  cookMinutes: true,
+                  servingLabel: true,
+                  servingGrams: true,
+                  calories: true,
+                  proteinG: true,
+                  carbsG: true,
+                  fatG: true,
+                  fiberG: true,
+                  dietType: true,
+                  allergens: true,
+                  ingredientsJson: true,
+                  notes: true,
+                  loggedAt: true,
+                },
+              },
+              groceryItems: {
+                orderBy: [{ category: "asc" }, { name: "asc" }],
+                select: {
+                  name: true,
+                  quantityLabel: true,
+                  category: true,
+                  checked: true,
+                  isCustom: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      scope === "all"
+        ? prisma.coachMessage.findMany({
+            where: { userId },
+            orderBy: { createdAt: "asc" },
+            select: {
+              role: true,
+              content: true,
+              contextNote: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
   return {
@@ -635,6 +698,44 @@ export async function buildUserExportJson(userId: string, scope: ExportScope) {
     water,
     sleep: sleep.map((s) => ({ ...s, date: toIsoDateKey(s.date) })),
     checkIns: checkIns.map((c) => ({ ...c, date: toIsoDateKey(c.date) })),
+    mealPlans: mealPlans.map((plan) => ({
+      weekStart: toIsoDateKey(plan.weekStart),
+      targetCalories: plan.targetCalories,
+      targetProteinG: plan.targetProteinG,
+      targetCarbsG: plan.targetCarbsG,
+      targetFatG: plan.targetFatG,
+      dietPreference: plan.dietPreference,
+      summary: plan.summary,
+      model: plan.model,
+      createdAt: plan.createdAt.toISOString(),
+      updatedAt: plan.updatedAt.toISOString(),
+      entries: plan.entries.map((e) => ({
+        dayIndex: e.dayIndex,
+        mealType: e.mealType,
+        name: e.name,
+        cuisineRegion: e.cuisineRegion,
+        cookMinutes: e.cookMinutes,
+        servingLabel: e.servingLabel,
+        servingGrams: e.servingGrams,
+        calories: e.calories,
+        proteinG: e.proteinG,
+        carbsG: e.carbsG,
+        fatG: e.fatG,
+        fiberG: e.fiberG,
+        dietType: e.dietType,
+        allergens: e.allergens,
+        ingredients: parseIngredientsJson(e.ingredientsJson),
+        notes: e.notes,
+        loggedAt: e.loggedAt ? e.loggedAt.toISOString() : null,
+      })),
+      groceryItems: plan.groceryItems,
+    })),
+    coachMessages: coachMessages.map((m) => ({
+      role: m.role,
+      content: m.content,
+      contextNote: m.contextNote,
+      createdAt: m.createdAt.toISOString(),
+    })),
   };
 }
 

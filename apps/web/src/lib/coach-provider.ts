@@ -1,8 +1,8 @@
-import { getGeminiModel } from "@/lib/ai-config";
+import { getGeminiApiKey, getGeminiModel, isGeminiApiConfigured } from "@/lib/ai-config";
 import { coachOutputSchema, type CoachSnapshot } from "@/lib/coach";
 
 export function isCoachAiConfigured(): boolean {
-  return Boolean(process.env["GEMINI_API_KEY"]?.trim());
+  return isGeminiApiConfigured();
 }
 
 export interface CoachHistoryTurn {
@@ -43,7 +43,7 @@ export async function generateCoachReply(params: {
   history: CoachHistoryTurn[];
   medicalNotes: string | null;
 }): Promise<CoachReplyResult> {
-  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     return {
       ok: false,
@@ -69,6 +69,7 @@ export async function generateCoachReply(params: {
     "- Strictly respect the user's equipment and injuries in every training suggestion.",
     "- If isMinor is true (under 18), do NOT recommend calorie deficits or aggressive cutting; keep focus on balanced nutrition, sleep, and safe habits.",
     "- Do NOT diagnose medical conditions or override doctors; flag medicalNotes cautiously when relevant.",
+    "- If todayPlannedMealsSummary is non-empty, reference the user's active weekly meal plan and groceriesRemainingCount when answering meal, swap, or grocery questions.",
     "Output format:",
     "- reply: concise, practical coaching response (2-5 clear sentences, plain text without raw markdown tables).",
     "- evidenceBullets: 1-4 short bullets citing the exact numbers/constraints from USER_DATA_SNAPSHOT that drove your answer.",
