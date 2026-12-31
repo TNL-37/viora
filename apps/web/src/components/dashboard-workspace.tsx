@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   Circle,
   Droplets,
+  Dumbbell,
+  MessageSquareText,
+  UtensilsCrossed,
   Flame,
   HeartPulse,
   Moon,
@@ -153,6 +156,10 @@ function ActivityIcon({ kind }: { kind: ActivityKind }) {
       return <HeartPulse className="h-3.5 w-3.5 text-viora-amber" />;
     case "measurement":
       return <Ruler className="h-3.5 w-3.5 text-viora-emerald" />;
+    case "nutrition":
+      return <UtensilsCrossed className="h-3.5 w-3.5 text-viora-emerald" />;
+    case "workout":
+      return <Dumbbell className="h-3.5 w-3.5 text-viora-cyan" />;
   }
 }
 
@@ -913,6 +920,113 @@ export function DashboardWorkspace({ data }: { data: DashboardPageData }) {
             Open measurements <ArrowRight className="h-3 w-3" />
           </Link>
         </article>
+      </section>
+
+      {/* Nutrition, Workouts & AI Coach Live Hub */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        <Link
+          href="/nutrition"
+          className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-viora-emerald/40"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <UtensilsCrossed className="h-3.5 w-3.5 text-viora-emerald" />
+                Nutrition Today
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-viora-emerald" />
+            </div>
+            <p className="font-mono text-2xl font-bold text-foreground">
+              {data.nutrition.calories}
+              {data.nutrition.targetCalories !== null ? (
+                <span className="text-sm font-normal text-muted-foreground">
+                  {" / "}
+                  {data.nutrition.targetCalories}
+                </span>
+              ) : null}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">kcal</span>
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              P {data.nutrition.proteinG}g
+              {data.nutrition.proteinTargetG !== null ? `/${data.nutrition.proteinTargetG}g` : ""}
+              {" \u00B7 "}C {data.nutrition.carbsG}g
+              {" \u00B7 "}F {data.nutrition.fatG}g
+            </p>
+          </div>
+          {data.nutrition.targetCalories !== null ? (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-viora-emerald"
+                style={{
+                  width: `${Math.min(100, Math.round((data.nutrition.calories / Math.max(1, data.nutrition.targetCalories)) * 100))}%`,
+                }}
+              />
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">Open to log meals &amp; AI estimates</p>
+          )}
+        </Link>
+
+        <Link
+          href="/workouts"
+          className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-viora-cyan/40"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Dumbbell className="h-3.5 w-3.5 text-viora-cyan" />
+                Training (7d)
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-viora-cyan" />
+            </div>
+            <p className="font-mono text-2xl font-bold text-foreground">
+              {data.workouts.workoutsThisWeek}
+              {data.workouts.trainingDaysGoal !== null ? (
+                <span className="text-sm font-normal text-muted-foreground">
+                  {" / "}
+                  {data.workouts.trainingDaysGoal}
+                </span>
+              ) : null}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">sessions</span>
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {data.workouts.hardSetsThisWeek} sets
+              {" \u00B7 "}
+              {formatWeightDisplay(data.workouts.volumeKgThisWeek, logs.profile.unitSystem)}
+              {data.workouts.prsLast30Days > 0 ? ` \u00B7 ${data.workouts.prsLast30Days} PR (30d)` : ""}
+            </p>
+          </div>
+          <p className="truncate text-[11px] text-muted-foreground">
+            {data.workouts.topMuscles.length > 0
+              ? `Top: ${data.workouts.topMuscles.map((m) => `${m.label} ${m.sets}`).join(" \u00B7 ")}`
+              : "Start a workout template or log sets"}
+          </p>
+        </Link>
+
+        <Link
+          href="/coach"
+          className="group flex flex-col justify-between gap-3 rounded-2xl border border-viora-emerald/35 bg-viora-emerald/5 p-5 transition-colors hover:border-viora-emerald/60"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-viora-emerald">
+                <MessageSquareText className="h-3.5 w-3.5" />
+                Explainable AI Coach
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-viora-emerald transition-transform group-hover:translate-x-0.5" />
+            </div>
+            <p className="text-sm font-semibold text-foreground">
+              Ask about calories, readiness, or today&apos;s session
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Grounded directly in your real logs, allergies, equipment, and injury notes.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-viora-emerald">
+            <Sparkles className="h-3.5 w-3.5" />
+            Open Coach Chat
+          </span>
+        </Link>
       </section>
 
       {/* Auto-Saving Quick Actions Strip */}

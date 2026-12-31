@@ -76,6 +76,7 @@ model User {
   exercises        Exercise[]
   workoutTemplates WorkoutTemplate[]
   workoutSessions  WorkoutSession[]
+  coachMessages    CoachMessage[]
 }
 
 model Account {
@@ -476,4 +477,21 @@ model WorkoutSet {
   updatedAt         DateTime        @updatedAt
 
   @@index([workoutExerciseId, setNumber])
+}
+
+enum CoachRole {
+  USER
+  ASSISTANT
+}
+
+model CoachMessage {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        CoachRole
+  content     String
+  contextNote String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }

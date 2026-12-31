@@ -51,7 +51,9 @@ export type ActivityKind =
   | "water"
   | "sleep"
   | "checkin"
-  | "measurement";
+  | "measurement"
+  | "nutrition"
+  | "workout";
 
 export interface ActivityFeedItem {
   id: string;
@@ -79,6 +81,28 @@ export interface DashboardPageData {
     checkInLogged: boolean;
     completedCount: number;
     totalCount: number;
+  };
+  nutrition: {
+    calories: number;
+    caloriesMin: number;
+    caloriesMax: number;
+    targetCalories: number | null;
+    proteinG: number;
+    proteinTargetG: number | null;
+    carbsG: number;
+    fatG: number;
+    confidenceTier: "NONE" | "LOW" | "MEDIUM" | "HIGH" | null;
+    loggedToday: boolean;
+  };
+  workouts: {
+    workoutsThisWeek: number;
+    trainingDaysGoal: number | null;
+    hardSetsThisWeek: number;
+    volumeKgThisWeek: number;
+    prsLast30Days: number;
+    readinessScore: number | null;
+    readinessTier: "PEAK" | "GOOD" | "MODERATE" | "LOW" | null;
+    topMuscles: Array<{ label: string; sets: number }>;
   };
 }
 

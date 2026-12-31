@@ -28,6 +28,7 @@ export const config = {
     "/dashboard/:path*",
     "/nutrition/:path*",
     "/workouts/:path*",
+    "/coach/:path*",
     "/logs/:path*",
     "/measurements/:path*",
     "/feedback/:path*",
