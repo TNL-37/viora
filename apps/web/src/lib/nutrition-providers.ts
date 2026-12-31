@@ -379,3 +379,218 @@ export async function estimateMealWithGemini(
     };
   }
 }
+
+const geminiVisionItemSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  cuisineRegion: z.string().trim().min(1).max(60),
+  servingLabel: z.string().trim().min(1).max(80),
+  servingGrams: z.number().finite().min(1).max(2000),
+  caloriesPerServing: z.number().finite().min(0).max(5000),
+  proteinG: z.number().finite().min(0).max(400),
+  carbsG: z.number().finite().min(0).max(800),
+  fatG: z.number().finite().min(0).max(400),
+  fiberG: z.number().finite().min(0).max(200).nullable().optional(),
+  dietType: z.enum(DIET_TYPES),
+  allergens: z.array(z.string().trim().max(40)).max(15),
+  confidence: z.enum(FOOD_CONFIDENCE_LEVELS),
+  uncertaintyPct: z.number().finite().min(5).max(45),
+  notes: z.string().trim().max(200).nullable().optional(),
+});
+
+const geminiVisionOutputSchema = z.object({
+  isFood: z.boolean(),
+  mealSummary: z.string().trim().max(240).nullable().optional(),
+  items: z.array(geminiVisionItemSchema).max(10),
+});
+
+const GEMINI_VISION_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  required: ["isFood", "items"],
+  properties: {
+    isFood: { type: "BOOLEAN" },
+    mealSummary: { type: "STRING", nullable: true },
+    items: {
+      type: "ARRAY",
+      items: GEMINI_RESPONSE_SCHEMA.properties.items.items,
+    },
+  },
+};
+
+export type AiVisionEstimateResult =
+  | {
+      ok: true;
+      model: string;
+      mealSummary: string | null;
+      items: AiFoodDraftItem[];
+    }
+  | {
+      ok: false;
+      code: "NOT_CONFIGURED" | "NOT_FOOD" | "UPSTREAM_ERROR" | "BAD_OUTPUT";
+      error: string;
+    };
+
+export async function estimateMealFromPhotoWithGemini(params: {
+  base64Data: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  note?: string;
+  profile: { allergies: readonly string[]; dietPreference: DietPreference };
+}): Promise<AiVisionEstimateResult> {
+  const apiKey = process.env["GEMINI_API_KEY"]?.trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      code: "NOT_CONFIGURED",
+      error:
+        "Meal photo scanning activates once a Gemini API key is configured on the server.",
+    };
+  }
+
+  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  const systemPrompt = [
+    "You are a nutrition database analyst inspecting a meal photo covering ALL world cuisines (Indian regional thalis/bowls/rotis/curries/street food, East/Southeast Asian, Middle Eastern, European, African, Americas, home-cooked meals, and packaged foods).",
+    "Rules:",
+    "- First set isFood=true ONLY if recognizable food or caloric/protein beverages appear. If the photo is non-food, pitch-black, or unreadable, set isFood=false and items=[].",
+    "- Break the meal into individual visible food items with realistic portion sizes using visual cues (plate, bowl, spoon, cup, rotis/slices count).",
+    "- If the user provides an optional note (e.g. 'homemade, low oil, 2 rotis'), treat that note as helpful context for hidden ingredients or exact counts.",
+    "- Set mealSummary to one concise plain-text sentence describing the whole plate (or null if isFood=false).",
+    "- Report standard allergens using lowercase terms when present: dairy, gluten, egg, peanuts, tree nuts, soy, fish, shellfish, sesame.",
+    "- Set dietType accurately (VEGAN, VEGETARIAN, EGGETARIAN, NON_VEGETARIAN). Note ghee/butter/paneer/curd = dairy & VEGETARIAN.",
+    "- Calibrate uncertainty honestly for photos: HIGH (5-8%) only for plainly identifiable whole items with clear scale; MEDIUM (10-18%) for typical plated home meals; LOW (20-35%) for gravies, curries, mixed bowls, restaurant/street foods, hidden oil/butter, or unclear lighting.",
+    "- Keep macros mathematically consistent (protein*4 + carbs*4 + fat*9 roughly matches caloriesPerServing).",
+    "- Never refuse normal foods and never invent medical advice.",
+  ].join("\n");
+
+  const userText = params.note?.trim()
+    ? `Analyze this meal photo and estimate each visible food item. User context note: ${params.note.trim()}`
+    : "Analyze this meal photo and estimate each visible food item with realistic portion sizes.";
+
+  const body = {
+    systemInstruction: {
+      parts: [{ text: systemPrompt }],
+    },
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: userText },
+          {
+            inlineData: {
+              mimeType: params.mimeType,
+              data: params.base64Data,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: GEMINI_VISION_RESPONSE_SCHEMA,
+    },
+  };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25_000),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error("[nutrition-vision] Gemini HTTP error:", res.status, errBody.slice(0, 400));
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: "Could not scan the meal photo right now. Please try again in a moment.",
+      };
+    }
+
+    const raw = (await res.json()) as {
+      candidates?: Array<{
+        content?: {
+          parts?: Array<{ text?: unknown; thought?: unknown }>;
+        };
+      }>;
+    };
+
+    const parts = raw.candidates?.[0]?.content?.parts ?? [];
+    const text = parts
+      .filter((part) => part.thought !== true && typeof part.text === "string")
+      .map((part) => part.text as string)
+      .join("")
+      .trim();
+
+    if (!text) {
+      return {
+        ok: false,
+        code: "BAD_OUTPUT",
+        error: "Photo scan returned an empty result. Try a brighter, closer shot of your meal.",
+      };
+    }
+
+    const parsedJson = JSON.parse(text) as unknown;
+    const validated = geminiVisionOutputSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      console.error("[nutrition-vision] Invalid schema from Gemini:", validated.error.issues);
+      return {
+        ok: false,
+        code: "BAD_OUTPUT",
+        error: "Photo estimate was incomplete. Try adding a brief note or clearer photo.",
+      };
+    }
+
+    if (!validated.data.isFood || validated.data.items.length === 0) {
+      return {
+        ok: false,
+        code: "NOT_FOOD",
+        error:
+          "No recognizable food or drink found in that photo. Try a well-lit overhead shot of your plate.",
+      };
+    }
+
+    const items: AiFoodDraftItem[] = validated.data.items.map((item) => {
+      const allergens = normalizeAllergens(item.allergens);
+      return {
+        name: item.name,
+        cuisineRegion: item.cuisineRegion,
+        servingLabel: item.servingLabel,
+        servingGrams: round1(item.servingGrams),
+        caloriesPerServing: round1(item.caloriesPerServing),
+        proteinG: round1(item.proteinG),
+        carbsG: round1(item.carbsG),
+        fatG: round1(item.fatG),
+        fiberG:
+          item.fiberG !== undefined && item.fiberG !== null
+            ? round1(item.fiberG)
+            : null,
+        dietType: item.dietType,
+        allergens,
+        confidence: item.confidence,
+        uncertaintyPct: Math.round(item.uncertaintyPct),
+        notes: item.notes ?? null,
+        safety: checkFoodSafety({ allergens, dietType: item.dietType }, params.profile),
+      };
+    });
+
+    return {
+      ok: true,
+      model,
+      mealSummary: validated.data.mealSummary ?? null,
+      items,
+    };
+  } catch (err) {
+    console.error("[nutrition-vision] Network/parse failure:", err);
+    return {
+      ok: false,
+      code: "UPSTREAM_ERROR",
+      error: "Connection error while scanning your photo. Please try again.",
+    };
+  }
+}

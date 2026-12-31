@@ -31,6 +31,7 @@ import {
   updateMealItemServingsAction,
 } from "@/app/actions/nutrition";
 import { SaveStatus } from "@/components/save-status";
+import { FoodPhotoScanner } from "@/components/food-photo-scanner";
 import { useSync } from "@/components/sync-provider";
 import { Button } from "@/components/ui/button";
 import { shiftIsoDate } from "@/lib/dashboard";
@@ -218,6 +219,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiDrafts, setAiDrafts] = useState<Array<AiFoodDraftItem & { servings: number }>>([]);
   const [aiModelUsed, setAiModelUsed] = useState<string | null>(null);
+  const [aiMealSummary, setAiMealSummary] = useState<string | null>(null);
   const [aiSaveToLib, setAiSaveToLib] = useState(true);
   const [isAiPending, startAiTransition] = useTransition();
 
@@ -287,7 +289,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
       if (res.global.length === 0) {
         setBanner({
           kind: "ok",
-          text: `No packaged matches for "${q}" — try the AI Any Cuisine tab to estimate any dish.`,
+          text: `No packaged matches for "${q}" — try the AI Text & Photo tab to estimate any dish.`,
         });
       }
     });
@@ -383,6 +385,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
         return;
       }
       setAiDrafts(res.items.map((item) => ({ ...item, servings: 1 })));
+      setAiMealSummary(null);
       setAiModelUsed(res.model);
     });
   }
@@ -419,6 +422,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
       notifySync("nutrition");
       setAiDrafts([]);
       setAiPrompt("");
+      setAiMealSummary(null);
       setBanner({
         kind: "ok",
         text: `Logged ${res.count} AI-estimated item(s) to ${MEAL_TYPE_LABELS[selectedMealType]}.`,
@@ -689,7 +693,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
             {(
               [
                 { id: "search", label: "Search All Foods", Icon: Search },
-                { id: "ai", label: "AI Any Cuisine", Icon: Sparkles },
+                { id: "ai", label: "AI Text & Photo", Icon: Sparkles },
                 { id: "custom", label: "Custom Food", Icon: Plus },
               ] as const
             ).map(({ id, label, Icon }) => (
@@ -878,7 +882,7 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
           <div className="space-y-4">
             {!data.aiEnabled ? (
               <div className="rounded-xl border border-viora-amber/40 bg-viora-amber/10 px-4 py-3 text-xs text-viora-amber">
-                AI Any Cuisine is not active on this server yet. Search your library and the Global Database right now.
+                AI Text & Photo is not active on this server yet. Search your library and the Global Database right now.
               </div>
             ) : null}
 
@@ -910,6 +914,16 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
               </div>
             </form>
 
+            <FoodPhotoScanner
+              aiEnabled={data.aiEnabled}
+              onEstimated={({ items, model, mealSummary }) => {
+                setBanner(null);
+                setAiDrafts(items.map((item) => ({ ...item, servings: 1 })));
+                setAiModelUsed(model);
+                setAiMealSummary(mealSummary);
+              }}
+            />
+
             {aiDrafts.length > 0 ? (
               <div className="space-y-3 rounded-xl border border-viora-emerald/30 bg-viora-emerald/5 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -926,6 +940,12 @@ export function NutritionWorkspace({ data }: { data: NutritionPageData }) {
                     Save to my library for instant reuse
                   </label>
                 </div>
+
+                {aiMealSummary ? (
+                  <p className="rounded-lg border border-border/80 bg-card/70 px-3 py-2 text-xs text-muted-foreground">
+                    <strong className="text-foreground">Photo read:</strong> {aiMealSummary}
+                  </p>
+                ) : null}
 
                 <div className="space-y-2">
                   {aiDrafts.map((item, idx) => {
