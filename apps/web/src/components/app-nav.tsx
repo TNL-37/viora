@@ -67,7 +67,7 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
           <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <NavSyncBadge />
           <Link
             href="/feedback"
@@ -102,7 +102,7 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
 
       <nav
         aria-label="Primary workspace navigation"
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
       >
         {NAV_ITEMS.map(({ key, href, label, Icon }) => {
           const isActive = key === active;
@@ -111,7 +111,7 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
               key={key}
               href={href}
               aria-current={isActive ? "page" : undefined}
-              className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
+              className={`inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
                 isActive
                   ? "border-viora-emerald/40 bg-viora-emerald/15 text-viora-emerald"
                   : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
