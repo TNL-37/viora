@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   Activity,
+  BarChart3,
   CalendarDays,
   Dumbbell,
   MessageSquareText,
@@ -20,6 +21,7 @@ export type AppNavSection =
   | "planner"
   | "workouts"
   | "coach"
+  | "analytics"
   | "logs"
   | "measurements"
   | "settings"
@@ -43,6 +45,7 @@ const NAV_ITEMS: Array<{
   { key: "planner", href: "/planner", label: "Planner", Icon: CalendarDays },
   { key: "workouts", href: "/workouts", label: "Workouts", Icon: Dumbbell },
   { key: "coach", href: "/coach", label: "Coach", Icon: MessageSquareText },
+  { key: "analytics", href: "/analytics", label: "Analytics", Icon: BarChart3 },
   { key: "logs", href: "/logs", label: "Daily Logs", Icon: Activity },
   { key: "measurements", href: "/measurements", label: "Measurements", Icon: Ruler },
   { key: "settings", href: "/settings", label: "Settings", Icon: Settings },

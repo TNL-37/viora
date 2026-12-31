@@ -30,6 +30,7 @@ export const config = {
     "/planner/:path*",
     "/workouts/:path*",
     "/coach/:path*",
+    "/analytics/:path*",
     "/logs/:path*",
     "/measurements/:path*",
     "/feedback/:path*",
