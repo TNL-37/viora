@@ -71,6 +71,8 @@ model User {
   waterLogs        WaterLog[]
   sleepLogs        SleepLog[]
   dailyCheckIns    DailyCheckIn[]
+  foodItems        FoodItem[]
+  mealLogs         MealLog[]
 }
 
 model Account {
@@ -211,4 +213,101 @@ model DailyCheckIn {
 
   @@unique([userId, date])
   @@index([userId, date])
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum FoodSource {
+  CURATED
+  CUSTOM
+  AI_ESTIMATE
+  BARCODE
+}
+
+enum FoodConfidence {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model FoodItem {
+  id                 String         @id @default(cuid())
+  slug               String?        @unique
+  userId             String?
+  user               User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  brand              String?
+  category           String
+  region             String?
+  servingLabel       String
+  servingGrams       Float
+  caloriesPerServing Float
+  proteinG           Float
+  carbsG             Float
+  fatG               Float
+  fiberG             Float?
+  sugarG             Float?
+  sodiumMg           Float?
+  dietType           DietPreference @default(VEGETARIAN)
+  allergens          String[]       @default([])
+  source             FoodSource     @default(CURATED)
+  confidence         FoodConfidence @default(MEDIUM)
+  uncertaintyPct     Float          @default(10)
+  isArchived         Boolean        @default(false)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  mealLogItems MealLogItem[]
+
+  @@index([userId, name])
+  @@index([category])
+  @@index([dietType])
+}
+
+model MealLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime
+  loggedAt  DateTime @default(now())
+  mealType  MealType
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items MealLogItem[]
+
+  @@index([userId, date])
+  @@index([userId, mealType, date])
+}
+
+model MealLogItem {
+  id             String         @id @default(cuid())
+  mealLogId      String
+  mealLog        MealLog        @relation(fields: [mealLogId], references: [id], onDelete: Cascade)
+  foodItemId     String?
+  foodItem       FoodItem?      @relation(fields: [foodItemId], references: [id], onDelete: SetNull)
+  name           String
+  servingLabel   String
+  servings       Float
+  grams          Float
+  calories       Float
+  proteinG       Float
+  carbsG         Float
+  fatG           Float
+  fiberG         Float?
+  confidence     FoodConfidence @default(MEDIUM)
+  uncertaintyPct Float          @default(10)
+  caloriesMin    Float
+  caloriesMax    Float
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([mealLogId])
+  @@index([foodItemId])
 }

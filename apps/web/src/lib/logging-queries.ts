@@ -359,13 +359,39 @@ export async function getLogsPageData(
         })
       : null;
 
-  // Calorie logs arrive with meal/AI food tracking (Day 8+); until then
-  // adaptive TDEE cleanly falls back to baselineTdee with confidenceTier "NONE".
+  // Feed completed prior-day meal logs into Adaptive TDEE (falls back to baseline if <7 days).
+  const calorieSince = new Date(now.getTime() - 35 * MS_PER_DAY);
+  const calorieTodayKey = getIsoDateInTimezone(now, profile.timezone || "UTC");
+  const calorieTodayDate = parseIsoDateKey(calorieTodayKey);
+  const rawMealCalories = await prisma.mealLog.findMany({
+    where: {
+      userId,
+      date: {
+        gte: parseIsoDateKey(toIsoDateKey(calorieSince)) ?? calorieSince,
+        ...(calorieTodayDate ? { lt: calorieTodayDate } : {}),
+      },
+    },
+    select: {
+      date: true,
+      items: { select: { calories: true } },
+    },
+    take: 500,
+  });
+  const calorieTotalsByDay = new Map<string, number>();
+  for (const meal of rawMealCalories) {
+    const key = toIsoDateKey(meal.date);
+    const sum = meal.items.reduce((acc, it) => acc + it.calories, 0);
+    calorieTotalsByDay.set(key, (calorieTotalsByDay.get(key) ?? 0) + sum);
+  }
+  const calorieSamples = Array.from(calorieTotalsByDay.entries()).map(
+    ([date, calories]) => ({ date, calories }),
+  );
+
   const adaptiveTdee =
     energyPlan !== null && profile.sex !== null
       ? estimateAdaptiveTdee({
           weightSamples,
-          calorieSamples: [],
+          calorieSamples,
           baselineTdee: energyPlan.tdee,
           sex: profile.sex,
           goal: profile.goal,

@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { Activity, LayoutDashboard, MessageSquarePlus, Ruler, Settings } from "lucide-react";
+import {
+  Activity,
+  LayoutDashboard,
+  MessageSquarePlus,
+  Ruler,
+  Settings,
+  UtensilsCrossed,
+} from "lucide-react";
 import { signOut } from "@/auth";
 import { NavSyncBadge } from "@/components/nav-sync-badge";
 import { Button } from "@/components/ui/button";
 
 export type AppNavSection =
   | "dashboard"
+  | "nutrition"
   | "logs"
   | "measurements"
   | "settings"
@@ -25,6 +33,7 @@ const NAV_ITEMS: Array<{
   Icon: typeof Activity;
 }> = [
   { key: "dashboard", href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { key: "nutrition", href: "/nutrition", label: "Nutrition", Icon: UtensilsCrossed },
   { key: "logs", href: "/logs", label: "Daily Logs", Icon: Activity },
   { key: "measurements", href: "/measurements", label: "Measurements", Icon: Ruler },
   { key: "settings", href: "/settings", label: "Settings", Icon: Settings },

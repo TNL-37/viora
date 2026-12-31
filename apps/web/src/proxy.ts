@@ -26,6 +26,7 @@ export const config = {
   matcher: [
     "/onboarding/:path*",
     "/dashboard/:path*",
+    "/nutrition/:path*",
     "/logs/:path*",
     "/measurements/:path*",
     "/feedback/:path*",
