@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { auth } from "@/auth";
 import { prisma } from "@viora/db";
+import { AccountControls } from "@/components/account-controls";
 import { AppNav } from "@/components/app-nav";
 import {
   ProfileForm,
@@ -103,6 +104,10 @@ export default async function SettingsPage({
       ) : null}
 
       <ProfileForm mode="settings" userId={userId} initial={initial} todayIso={todayIso} />
+
+      <div className="mt-8">
+        <AccountControls userEmail={user.email ?? ""} />
+      </div>
     </main>
   );
 }
