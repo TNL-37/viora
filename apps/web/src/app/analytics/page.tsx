@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
@@ -8,6 +9,8 @@ import { getAnalyticsPageData } from "@/lib/analytics-queries";
 type AnalyticsPageProps = {
   searchParams: Promise<{ range?: string }>;
 };
+
+export const metadata: Metadata = { title: "Analytics & Export" };
 
 export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps) {
   const [session, params] = await Promise.all([auth(), searchParams]);

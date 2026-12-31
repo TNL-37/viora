@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { auth } from "@/auth";
@@ -16,6 +17,8 @@ type SettingsPageProps = {
     saved?: string;
   }>;
 };
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({
   searchParams,

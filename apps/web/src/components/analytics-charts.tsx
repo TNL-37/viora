@@ -204,6 +204,7 @@ export function CaloriesVsWeightChart({
 }
 
 export function MacroStackChart({ data }: { data: CalorieVsWeightPoint[] }) {
+  const [hoverMacroIdx, setHoverMacroIdx] = useState<number | null>(null);
   const logged = data.filter((d) => (d.proteinG ?? 0) + (d.carbsG ?? 0) + (d.fatG ?? 0) > 0);
   if (logged.length === 0) {
     return (
@@ -217,40 +218,52 @@ export function MacroStackChart({ data }: { data: CalorieVsWeightPoint[] }) {
     150,
     ...logged.map((d) => (d.proteinG ?? 0) + (d.carbsG ?? 0) + (d.fatG ?? 0)),
   );
+  const active = hoverMacroIdx !== null ? data[hoverMacroIdx] : null;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Protein
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-cyan-500" /> Carbs
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Fat
-        </span>
+    <div className="space-y-3" onMouseLeave={() => setHoverMacroIdx(null)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Protein
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-cyan-500" /> Carbs
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Fat
+          </span>
+        </div>
+        {active ? (
+          <span className="rounded border border-border bg-background px-2 py-0.5 text-foreground">
+            {formatShortDateLabel(active.date)}: P {active.proteinG ?? 0}g &middot; C {active.carbsG ?? 0}g &middot; F {active.fatG ?? 0}g
+          </span>
+        ) : (
+          <span>Hover a bar for daily grams</span>
+        )}
       </div>
 
       <div className="flex h-36 items-end gap-1 overflow-x-auto pb-1">
-        {data.map((d) => {
+        {data.map((d, i) => {
           const p = d.proteinG ?? 0;
           const c = d.carbsG ?? 0;
           const f = d.fatG ?? 0;
           const total = p + c + f;
           const totalPct = total > 0 ? Math.max(4, Math.round((total / maxGrams) * 100)) : 0;
+          const isHover = hoverMacroIdx === i;
           return (
             <div
               key={d.date}
-              title={
-                total > 0
-                  ? `${formatShortDateLabel(d.date)}: P ${p}g, C ${c}g, F ${f}g`
-                  : `${formatShortDateLabel(d.date)}: No meals logged`
-              }
+              onMouseEnter={() => setHoverMacroIdx(i)}
               className="flex h-full min-w-[6px] flex-1 flex-col justify-end"
             >
               {total > 0 ? (
-                <div className="flex w-full flex-col overflow-hidden rounded-t-sm" style={{ height: `${totalPct}%` }}>
+                <div
+                  className={`flex w-full flex-col overflow-hidden rounded-t-sm transition-opacity ${
+                    hoverMacroIdx !== null && !isHover ? "opacity-50" : "opacity-100"
+                  }`}
+                  style={{ height: `${totalPct}%` }}
+                >
                   <div className="bg-amber-400" style={{ flexGrow: f || 0.01 }} />
                   <div className="bg-cyan-500" style={{ flexGrow: c || 0.01 }} />
                   <div className="bg-emerald-500" style={{ flexGrow: p || 0.01 }} />
@@ -441,6 +454,7 @@ export function RecoveryChart({
   data: RecoveryTrendPoint[];
   targetSleepHours: number;
 }) {
+  const [hoverRecIdx, setHoverRecIdx] = useState<number | null>(null);
   const hasAny = data.some((d) => d.sleepHours !== null || d.readinessScore !== null);
   if (!hasAny) {
     return (
@@ -468,23 +482,42 @@ export function RecoveryChart({
     .join(" ");
 
   const tickStep = Math.max(1, Math.ceil(data.length / 7));
+  const activeRec = hoverRecIdx !== null ? data[hoverRecIdx] : null;
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/60" /> Sleep Hours
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-3.5 border-t border-dashed border-emerald-400" /> Goal ({targetSleepHours}h)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-3.5 bg-amber-400" /> Readiness (0-100)
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/60" /> Sleep Hours
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 border-t border-dashed border-emerald-400" /> Goal ({targetSleepHours}h)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 bg-amber-400" /> Readiness (0-100)
+          </span>
+        </div>
+        {activeRec ? (
+          <span className="rounded border border-border bg-background px-2 py-0.5 text-foreground">
+            {formatShortDateLabel(activeRec.date)}
+            {activeRec.sleepHours !== null ? ` · ${activeRec.sleepHours}h sleep` : ""}
+            {activeRec.readinessScore !== null ? ` · ${activeRec.readinessScore}/100` : ""}
+            {activeRec.waterMl !== null ? ` · ${activeRec.waterMl} ml` : ""}
+          </span>
+        ) : (
+          <span>Hover chart for daily details</span>
+        )}
       </div>
 
       <div className="w-full overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[520px]" role="img" aria-label="Sleep hours and readiness trends">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-auto w-full min-w-[520px]"
+          role="img"
+          aria-label="Sleep hours and readiness trends"
+          onMouseLeave={() => setHoverRecIdx(null)}
+        >
           {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
             const y = PAD_T + innerH * (1 - pct);
             return (
@@ -513,10 +546,12 @@ export function RecoveryChart({
           {data.map((d, i) => {
             const x = PAD_L + i * stepX + (stepX - barW) / 2;
             const h = d.sleepHours !== null ? Math.max(2, PAD_T + innerH - sleepY(d.sleepHours)) : 0;
+            const isHover = hoverRecIdx === i;
             return (
-              <g key={d.date}>
+              <g key={d.date} onMouseEnter={() => setHoverRecIdx(i)}>
+                <rect x={PAD_L + i * stepX} y={PAD_T} width={stepX} height={innerH} fill="transparent" />
                 {d.sleepHours !== null ? (
-                  <rect x={x} y={PAD_T + innerH - h} width={barW} height={h} rx="2" fill="#10b981" fillOpacity="0.55" />
+                  <rect x={x} y={PAD_T + innerH - h} width={barW} height={h} rx="2" fill="#10b981" fillOpacity={isHover ? "0.95" : "0.55"} />
                 ) : null}
                 {i % tickStep === 0 || i === data.length - 1 ? (
                   <text x={PAD_L + i * stepX + stepX / 2} y={H - 10} textAnchor="middle" fontSize="10" fill="#94a3b8" className="font-mono">

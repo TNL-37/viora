@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import { prisma } from "@viora/db";
@@ -7,6 +8,8 @@ import {
   type ProfileFormInitialValues,
 } from "@/components/profile-form";
 import { formatIsoDateInput } from "@/lib/onboarding";
+
+export const metadata: Metadata = { title: "Onboarding" };
 
 export default async function OnboardingPage() {
   const session = await auth();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
@@ -9,6 +10,8 @@ type WorkoutsPageProps = {
     date?: string;
   }>;
 };
+
+export const metadata: Metadata = { title: "Workouts" };
 
 export default async function WorkoutsPage({ searchParams }: WorkoutsPageProps) {
   const [session, params] = await Promise.all([auth(), searchParams]);

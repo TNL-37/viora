@@ -17,16 +17,11 @@ import {
 } from "@/lib/analytics";
 import { getIsoDateInTimezone } from "@/lib/logging";
 import { getLogsPageData } from "@/lib/logging-queries";
-import { MUSCLE_LABELS, type MuscleGroup } from "@/lib/workouts";
+import { MUSCLE_LABELS, computeCheckInReadiness, type MuscleGroup } from "@/lib/workouts";
 
 function averageOf(values: number[]): number | null {
   if (values.length === 0) return null;
   return values.reduce((a, b) => a + b, 0) / values.length;
-}
-
-function approximateCheckInReadiness(energy: number, soreness: number, stress: number): number {
-  const raw = energy * 0.45 + (6 - soreness) * 0.3 + (6 - stress) * 0.25;
-  return Math.max(0, Math.min(100, Math.round(((raw - 1) / 4) * 100)));
 }
 
 export async function getAnalyticsPageData(
@@ -218,12 +213,14 @@ export async function getAnalyticsPageData(
     sleepByDate.set(d, acc);
   }
 
-  // Check-ins
+  // Check-ins (uses shared computeCheckInReadiness so /analytics matches /workouts & /dashboard)
   const readinessByDate = new Map<string, number>();
   for (const row of checkInRows) {
     const d = toIsoDateKey(row.date);
     if (d < startIso || d > todayIso) continue;
-    readinessByDate.set(d, approximateCheckInReadiness(row.energy, row.soreness, row.stress));
+    const sleepMins = sleepByDate.get(d)?.minutes ?? 0;
+    const summary = computeCheckInReadiness(row, sleepMins);
+    if (summary) readinessByDate.set(d, summary.score);
   }
 
   // Build daily series & recovery series

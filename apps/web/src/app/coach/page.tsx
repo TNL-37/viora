@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
 import { CoachWorkspace } from "@/components/coach-workspace";
 import { getCoachPageData } from "@/lib/coach-queries";
+
+export const metadata: Metadata = { title: "AI Coach" };
 
 export default async function CoachPage() {
   const session = await auth();

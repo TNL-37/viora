@@ -15,6 +15,7 @@ import {
   getMeasurementsPageData,
 } from "@/lib/logging-queries";
 import { getNutritionPageData } from "@/lib/nutrition-queries";
+import { getMondayIso } from "@/lib/planner";
 import { getWorkoutsPageData } from "@/lib/workout-queries";
 
 export async function getDashboardPageData(
@@ -149,6 +150,29 @@ export async function getDashboardPageData(
   const adaptive = logs.adaptiveTdee;
   const targets = nutrition?.targets ?? null;
 
+  const currentWeekStartIso = getMondayIso(logs.todayIso);
+  const currentWeekStartDate = parseIsoDateKey(currentWeekStartIso);
+  const activePlan = currentWeekStartDate
+    ? await prisma.mealPlan.findUnique({
+        where: { userId_weekStart: { userId, weekStart: currentWeekStartDate } },
+        select: {
+          entries: {
+            select: { dayIndex: true, mealType: true, name: true, loggedAt: true },
+          },
+          groceryItems: {
+            select: { checked: true },
+          },
+        },
+      })
+    : null;
+  const todayUtcMs = parseIsoDateKey(logs.todayIso)?.getTime() ?? 0;
+  const weekStartMs = currentWeekStartDate?.getTime() ?? 0;
+  const todayDayIndex = Math.max(0, Math.min(6, Math.floor((todayUtcMs - weekStartMs) / MS_PER_DAY)));
+  const todayPlanEntries = (activePlan?.entries ?? []).filter((e) => e.dayIndex === todayDayIndex);
+  const nextUnlogged = todayPlanEntries.find((e) => e.loggedAt === null) ?? todayPlanEntries[0] ?? null;
+  const groceriesTotal = activePlan?.groceryItems.length ?? 0;
+  const groceriesRemaining = (activePlan?.groceryItems ?? []).filter((g) => !g.checked).length;
+
   return {
     greeting: getGreetingForTimezone(now, tz),
     dateLabel: formatFullDateLabel(logs.todayIso),
@@ -190,6 +214,16 @@ export async function getDashboardPageData(
         label: m.label,
         sets: m.sets,
       })),
+    },
+    planner: {
+      hasPlan: Boolean(activePlan),
+      weekStartIso: currentWeekStartIso,
+      todayMealsCount: todayPlanEntries.length,
+      todayLoggedCount: todayPlanEntries.filter((e) => e.loggedAt !== null).length,
+      nextMealName: nextUnlogged?.name ?? null,
+      nextMealType: nextUnlogged?.mealType ?? null,
+      groceriesRemaining,
+      groceriesTotal,
     },
   };
 }

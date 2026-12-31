@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
 import { MeasurementsWorkspace } from "@/components/measurements-workspace";
 import { getMeasurementsPageData } from "@/lib/logging-queries";
+
+export const metadata: Metadata = { title: "Measurements" };
 
 export default async function MeasurementsPage() {
   const session = await auth();

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
 import { FeedbackForm } from "@/components/feedback-form";
+
+export const metadata: Metadata = { title: "Feedback" };
 
 export default async function FeedbackPage() {
   const session = await auth();

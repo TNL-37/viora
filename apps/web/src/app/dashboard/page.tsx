@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { auth } from "@/auth";
@@ -10,6 +11,8 @@ type DashboardPageProps = {
     welcome?: string;
   }>;
 };
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({
   searchParams,

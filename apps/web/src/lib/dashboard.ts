@@ -104,6 +104,16 @@ export interface DashboardPageData {
     readinessTier: "PEAK" | "GOOD" | "MODERATE" | "LOW" | null;
     topMuscles: Array<{ label: string; sets: number }>;
   };
+  planner: {
+    hasPlan: boolean;
+    weekStartIso: string;
+    todayMealsCount: number;
+    todayLoggedCount: number;
+    nextMealName: string | null;
+    nextMealType: string | null;
+    groceriesRemaining: number;
+    groceriesTotal: number;
+  };
 }
 
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {

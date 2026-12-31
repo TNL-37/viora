@@ -1,3 +1,4 @@
+import { getGeminiModel } from "@/lib/ai-config";
 import { z } from "zod";
 import {
   DIET_TYPES,
@@ -11,8 +12,6 @@ import {
 } from "@/lib/nutrition";
 
 const OPEN_FOOD_FACTS_USER_AGENT = "VIORA/0.1 (nutrition-lookup)";
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-
 export function isGeminiConfigured(): boolean {
   return Boolean(process.env["GEMINI_API_KEY"]?.trim());
 }
@@ -261,7 +260,7 @@ export async function estimateMealWithGemini(
     };
   }
 
-  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = getGeminiModel();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const systemPrompt = [
@@ -445,7 +444,7 @@ export async function estimateMealFromPhotoWithGemini(params: {
     };
   }
 
-  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = getGeminiModel();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const systemPrompt = [

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { auth, signIn, signOut } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,8 @@ function getSafeCallbackUrl(raw?: string): string {
   }
   return raw;
 }
+
+export const metadata: Metadata = { title: "Sign In" };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const [session, params] = await Promise.all([auth(), searchParams]);

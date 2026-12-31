@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -8,9 +9,13 @@ import {
   Check,
   CheckCircle2,
   ChefHat,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Copy,
   Loader2,
   Plus,
+  Printer,
   RefreshCw,
   ShieldAlert,
   ShoppingCart,
@@ -21,6 +26,7 @@ import {
 import { logAiMealBatchAction } from "@/app/actions/nutrition";
 import {
   addGroceryItemAction,
+  clearCheckedGroceriesAction,
   deleteGroceryItemAction,
   generateWeeklyMealPlanAction,
   markPlanEntryLoggedAction,
@@ -35,6 +41,9 @@ import {
   DAY_FULL_LABELS,
   DAY_LABELS,
   GROCERY_CATEGORIES,
+  formatGroceryListForCopy,
+  getMondayIso,
+  shiftIsoDate,
   type GroceryCategory,
   type MealPlanEntryView,
   type PlannerPageData,
@@ -54,10 +63,18 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
   const { notifySync } = useSync();
   const { profile, plan, aiEnabled } = data;
 
+  const currentMondayIso = getMondayIso(profile.todayIso);
+  const prevWeekIso = shiftIsoDate(profile.weekStartIso, -7);
+  const nextWeekIso = shiftIsoDate(profile.weekStartIso, 7);
+  const isCurrentWeek = profile.weekStartIso === currentMondayIso;
+
   const [selectedDay, setSelectedDay] = useState<number>(() =>
     getInitialDayIndex(profile.todayIso, profile.weekStartIso),
   );
   const [focusNote, setFocusNote] = useState("");
+  const [swapNoteId, setSwapNoteId] = useState<string | null>(null);
+  const [swapNoteText, setSwapNoteText] = useState("");
+  const [copiedGroceries, setCopiedGroceries] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -123,17 +140,22 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
     });
   }
 
-  function handleSwap(entry: MealPlanEntryView) {
+  function handleSwap(entry: MealPlanEntryView, note?: string) {
     if (!aiEnabled || isPending) return;
     setBanner(null);
     setBusyKey(`swap-${entry.id}`);
     startTransition(async () => {
-      const res = await swapMealPlanEntryAction({ entryId: entry.id });
+      const res = await swapMealPlanEntryAction({
+        entryId: entry.id,
+        note: note?.trim() || undefined,
+      });
       setBusyKey(null);
       if (!res.ok) {
         setBanner({ kind: "error", text: res.error });
         return;
       }
+      setSwapNoteId(null);
+      setSwapNoteText("");
       setBanner({
         kind: "ok",
         text: `Swapped to "${res.name}" and refreshed your grocery list.`,
@@ -222,6 +244,38 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
     });
   }
 
+  function handleClearChecked() {
+    if (!plan || checkedCount === 0) return;
+    setBusyKey("clear-checked");
+    setBanner(null);
+    startTransition(async () => {
+      const res = await clearCheckedGroceriesAction({ mealPlanId: plan.id });
+      setBusyKey(null);
+      if (!res.ok) {
+        setBanner({ kind: "error", text: res.error });
+        return;
+      }
+      setBanner({
+        kind: "ok",
+        text: `Cleared ${res.deleted} checked grocery item(s).`,
+      });
+      notifySync("planner");
+      router.refresh();
+    });
+  }
+
+  async function handleCopyGroceries() {
+    if (!plan) return;
+    const text = formatGroceryListForCopy(plan.weekStartIso, plan.groceryItems);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedGroceries(true);
+      window.setTimeout(() => setCopiedGroceries(false), 2200);
+    } catch {
+      setBanner({ kind: "error", text: "Clipboard access was blocked by your browser." });
+    }
+  }
+
   function handleAddCustomItem(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!plan || !customName.trim()) return;
@@ -263,12 +317,40 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
   return (
     <div className="space-y-6">
       {/* Targets & Generator Bar */}
-      <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <section className="space-y-4 rounded-2xl border border-border bg-card p-5 print:hidden">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <CalendarDays className="h-4 w-4 text-viora-emerald" />
-              <span>Week of {profile.weekStartIso}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <CalendarDays className="h-4 w-4 text-viora-emerald" />
+                <span>Week of {profile.weekStartIso}</span>
+              </div>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-background/60 p-0.5">
+                <Link
+                  href={`/planner?week=${prevWeekIso}`}
+                  aria-label="Previous week"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </Link>
+                {!isCurrentWeek ? (
+                  <Link
+                    href="/planner"
+                    className="px-2 font-mono text-[10px] font-semibold text-viora-emerald hover:underline"
+                  >
+                    Today
+                  </Link>
+                ) : (
+                  <span className="px-2 font-mono text-[10px] text-muted-foreground">This week</span>
+                )}
+                <Link
+                  href={`/planner?week=${nextWeekIso}`}
+                  aria-label="Next week"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
             <p className="font-mono text-sm font-bold text-foreground">
               {profile.targetCalories} kcal/day{" "}
@@ -345,7 +427,7 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
       {banner ? (
         <div
           role={banner.kind === "error" ? "alert" : "status"}
-          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs ${
+          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs print:hidden ${
             banner.kind === "error"
               ? "border-viora-coral/40 bg-viora-coral/10 text-viora-coral"
               : "border-viora-emerald/40 bg-viora-emerald/10 text-viora-emerald"
@@ -366,17 +448,17 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
             <ChefHat className="h-6 w-6 text-viora-emerald" />
           </div>
           <h2 className="text-base font-semibold text-foreground">
-            No weekly plan generated yet
+            No weekly plan generated for {profile.weekStartIso} yet
           </h2>
           <p className="mt-1.5 max-w-md text-xs text-muted-foreground">
             Click <strong>Generate 7-Day Plan</strong> above to build a full week tailored to your macro targets, diet, allergies, cuisines, and cook-time limit &mdash; complete with an auto-merged grocery list.
           </p>
         </section>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] print:grid-cols-1">
           {/* Left: 7-Day Meal Schedule */}
-          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <div className="flex flex-wrap gap-1.5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5 print:border-0 print:p-0">
+            <div className="flex flex-wrap gap-1.5 print:hidden">
               {DAY_LABELS.map((label, idx) => {
                 const isActive = idx === selectedDay;
                 const count = plan.entries.filter((e) => e.dayIndex === idx).length;
@@ -420,6 +502,7 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                 const isExpanded = expandedId === entry.id;
                 const isSwapping = busyKey === `swap-${entry.id}`;
                 const isLogging = busyKey === `log-${entry.id}`;
+                const showSwapNote = swapNoteId === entry.id;
                 return (
                   <article
                     key={entry.id}
@@ -485,7 +568,47 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                       </div>
                     ) : null}
 
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {showSwapNote ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleSwap(entry, swapNoteText);
+                        }}
+                        className="flex flex-wrap items-center gap-2 pt-1 print:hidden"
+                      >
+                        <input
+                          type="text"
+                          maxLength={180}
+                          value={swapNoteText}
+                          onChange={(e) => setSwapNoteText(e.target.value)}
+                          placeholder='Optional hint (e.g., "lighter, no paneer, 15 min")...'
+                          className="h-8 min-w-[200px] flex-1 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus:border-ring"
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={isPending || !aiEnabled}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          {isSwapping ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                          <span>Replace</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSwapNoteId(null);
+                            setSwapNoteText("");
+                          }}
+                          className="h-8 text-xs"
+                        >
+                          Cancel
+                        </Button>
+                      </form>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 print:hidden">
                       <Button
                         type="button"
                         variant="outline"
@@ -506,7 +629,10 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                         variant="outline"
                         size="sm"
                         disabled={isPending || !aiEnabled}
-                        onClick={() => handleSwap(entry)}
+                        onClick={() => {
+                          setSwapNoteId(showSwapNote ? null : entry.id);
+                          setSwapNoteText("");
+                        }}
                         className="h-8 gap-1.5 text-xs"
                       >
                         {isSwapping ? (
@@ -531,7 +657,7 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
           </section>
 
           {/* Right: Aggregated Auto-Grocery Checklist */}
-          <section className="flex flex-col space-y-4 rounded-2xl border border-border bg-card p-5">
+          <section className="flex flex-col space-y-4 rounded-2xl border border-border bg-card p-5 print:border-0 print:p-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <ShoppingCart className="h-4 w-4 text-viora-emerald" />
@@ -540,28 +666,68 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                     Grocery List
                   </h2>
                   <p className="font-mono text-[10px] text-muted-foreground">
-                    {checkedCount}/{totalGroceries} checked
+                    {checkedCount}/{totalGroceries} checked &middot; Week of {plan.weekStartIso}
                   </p>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={handleRebuildGroceries}
-                className="h-8 gap-1.5 text-xs"
-              >
-                {busyKey === "rebuild-grocery" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-3.5 w-3.5" />
-                )}
-                <span>Sync</span>
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleCopyGroceries()}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  {copiedGroceries ? (
+                    <Check className="h-3.5 w-3.5 text-viora-emerald" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>{copiedGroceries ? "Copied" : "Copy"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.print()}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={handleRebuildGroceries}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  {busyKey === "rebuild-grocery" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  <span>Sync</span>
+                </Button>
+              </div>
             </div>
 
-            <div className="max-h-[460px] space-y-4 overflow-y-auto pr-1">
+            {checkedCount > 0 ? (
+              <div className="flex items-center justify-between rounded-lg border border-border/80 bg-background/40 px-3 py-1.5 text-[11px] text-muted-foreground print:hidden">
+                <span>{checkedCount} item(s) checked off</span>
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={handleClearChecked}
+                  className="font-medium text-viora-coral hover:underline disabled:opacity-50"
+                >
+                  {busyKey === "clear-checked" ? "Clearing..." : "Clear checked"}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="max-h-[460px] space-y-4 overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
               {groupedGroceries.length === 0 ? (
                 <p className="py-6 text-center text-xs text-muted-foreground">
                   No grocery items yet.
@@ -610,7 +776,7 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
                             disabled={isPending}
                             onClick={() => handleDeleteGrocery(item.id)}
                             aria-label={`Remove ${item.name}`}
-                            className="text-muted-foreground hover:text-viora-coral"
+                            className="text-muted-foreground hover:text-viora-coral print:hidden"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -624,7 +790,7 @@ export function PlannerWorkspace({ data }: { data: PlannerPageData }) {
 
             <form
               onSubmit={handleAddCustomItem}
-              className="space-y-2 border-t border-border pt-3"
+              className="space-y-2 border-t border-border pt-3 print:hidden"
             >
               <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2">
                 <input

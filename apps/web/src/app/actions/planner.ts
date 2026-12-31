@@ -7,6 +7,7 @@ import { auth } from "@/auth";
 import {
   addGroceryItemSchema,
   aggregateGroceryItems,
+  clearCheckedGroceriesSchema,
   deleteGroceryItemSchema,
   generatePlanSchema,
   markPlanEntryLoggedSchema,
@@ -346,4 +347,26 @@ export async function deleteGroceryItemAction(rawInput: unknown): Promise<Action
 
   revalidatePath("/planner");
   return { ok: true };
+}
+
+export async function clearCheckedGroceriesAction(
+  rawInput: unknown,
+): Promise<ActionResult<{ deleted: number }>> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return { ok: false, error: "Please sign in first." };
+
+  const parsed = clearCheckedGroceriesSchema.safeParse(rawInput);
+  if (!parsed.success) return { ok: false, error: "Invalid meal plan." };
+
+  const result = await prisma.groceryItem.deleteMany({
+    where: {
+      mealPlanId: parsed.data.mealPlanId,
+      mealPlan: { userId },
+      checked: true,
+    },
+  });
+
+  revalidatePath("/planner");
+  return { ok: true, deleted: result.count };
 }

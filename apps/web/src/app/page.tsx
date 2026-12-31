@@ -1,37 +1,72 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  Camera,
+  Dumbbell,
+  MessageSquareText,
+  Scale,
+} from "lucide-react";
 import { auth } from "@/auth";
+
+const MODULES = [
+  {
+    label: "Nutrition & Vision",
+    title: "Text, Global DB & Photo Scan",
+    description:
+      "Search curated Indian and global foods or Open Food Facts, describe meals in plain text, or scan compressed meal photos with calorie uncertainty bands and deterministic allergen checks.",
+    dotClass: "bg-viora-emerald",
+    Icon: Camera,
+  },
+  {
+    label: "Meal Planning",
+    title: "7-Day Menus & Merged Groceries",
+    description:
+      "Generate weekly menus matched to your Adaptive TDEE macros, diet, allergies, disliked foods, and cook-time limit with single-meal swaps and an aisle-grouped grocery checklist.",
+    dotClass: "bg-viora-cyan",
+    Icon: CalendarDays,
+  },
+  {
+    label: "Training",
+    title: "Progressive Workouts & PRs",
+    description:
+      "Equipment-aware starter splits, injury safety flags, live set logging, automatic personal record detection, and next-session overload recommendations.",
+    dotClass: "bg-viora-amber",
+    Icon: Dumbbell,
+  },
+  {
+    label: "Intelligence",
+    title: "Testable Math Engines",
+    description:
+      "Pure TypeScript Adaptive TDEE, EMA weight smoothing, Navy body fat, hydration/sleep readiness, and age-aware safety floors backed by unit tests.",
+    dotClass: "bg-viora-emerald",
+    Icon: Scale,
+  },
+  {
+    label: "Coaching",
+    title: "Explainable AI Coach",
+    description:
+      "Postgres-persisted coaching grounded in your real logs, workouts, allergies, and injury flags, returning structured evidence bullets and one concrete next step.",
+    dotClass: "bg-viora-cyan",
+    Icon: MessageSquareText,
+  },
+  {
+    label: "Analytics & Ownership",
+    title: "Progress Curves & Full Export",
+    description:
+      "Track calories vs. smoothed weight, macro balance, estimated 1RM curves, muscle volume, recovery trends, and download spreadsheet-safe CSV or full JSON backups anytime.",
+    dotClass: "bg-viora-amber",
+    Icon: BarChart3,
+  },
+];
 
 export default async function HomePage() {
   const session = await auth();
   const isSignedIn = Boolean(session?.user?.id);
 
-  const pillars = [
-    {
-      label: "Track",
-      title: "Confidence-Aware Logging",
-      description:
-        "Indian & general food database, calorie uncertainty bands, 12 body measurements, workouts with Ghost Pace, water, and sleep.",
-      dotClass: "bg-viora-emerald",
-    },
-    {
-      label: "Understand",
-      title: "Testable Math Engines",
-      description:
-        "Adaptive TDEE, Banister fitness-fatigue readiness, plateau detective, and personal correlations backed by real sample sizes.",
-      dotClass: "bg-viora-cyan",
-    },
-    {
-      label: "Improve",
-      title: "Explainable AI Coach",
-      description:
-        "Deterministic allergen filters and age-aware safety floors in code. Gemini only explains the evidence\u2014never guesses targets.",
-      dotClass: "bg-viora-amber",
-    },
-  ];
-
   return (
-    <main className="min-h-screen bg-background px-6 py-16 text-foreground">
+    <main className="min-h-screen bg-background px-6 py-14 text-foreground sm:py-16">
       <div className="mx-auto flex max-w-5xl flex-col gap-12">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
           <div className="flex items-center gap-3">
@@ -45,10 +80,16 @@ export default async function HomePage() {
             {isSignedIn ? (
               <>
                 <Link
-                  href="/logs"
-                  className="inline-flex h-9 items-center justify-center rounded-md border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  href="/planner"
+                  className="hidden h-9 items-center justify-center rounded-md border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex"
                 >
-                  Daily Logs
+                  Meal Planner
+                </Link>
+                <Link
+                  href="/analytics"
+                  className="hidden h-9 items-center justify-center rounded-md border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex"
+                >
+                  Analytics
                 </Link>
                 <Link
                   href="/dashboard"
@@ -71,17 +112,16 @@ export default async function HomePage() {
         </header>
 
         <section className="flex flex-col gap-5">
-          <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-            Athletic Precision Design System
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Deterministic Math &middot; Explainable AI &middot; Own Your Data
           </p>
           <h1 className="max-w-3xl text-4xl font-semibold tracking-tight sm:text-5xl">
             Your body produces the data.{" "}
             <span className="text-primary">VIORA finds what works.</span>
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            One unified platform for nutrition, gym progression, body
-            measurements, sleep, and hydration&mdash;powered by deterministic math
-            and explainable AI.
+            One unified platform for nutrition photo scanning, weekly meal planning, gym
+            progression, body measurements, sleep, hydration, and evidence-based AI coaching.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
@@ -92,37 +132,56 @@ export default async function HomePage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
             {isSignedIn ? (
-              <Link
-                href="/measurements"
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-card px-5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                View Measurements
-              </Link>
+              <>
+                <Link
+                  href="/nutrition"
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-card px-5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  Log Meal / Scan Photo
+                </Link>
+                <Link
+                  href="/workouts"
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-card px-5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  Workouts
+                </Link>
+              </>
             ) : null}
           </div>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-3">
-          {pillars.map((pillar) => (
+        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {MODULES.map(({ label, title, description, dotClass, Icon }) => (
             <article
-              key={pillar.label}
+              key={label}
               className="flex flex-col gap-3 rounded-xl border border-border bg-card p-6"
             >
-              <div className="flex items-center gap-2">
-                <span className={`h-2 w-2 rounded-full ${pillar.dotClass}`} />
-                <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-                  {pillar.label}
-                </span>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                    {label}
+                  </span>
+                </div>
+                <Icon className="h-4 w-4 text-muted-foreground" />
               </div>
-              <h2 className="text-lg font-semibold text-card-foreground">
-                {pillar.title}
-              </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {pillar.description}
-              </p>
+              <h2 className="text-base font-semibold text-card-foreground">{title}</h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
             </article>
           ))}
         </section>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground">
+          <span>VIORA &mdash; Built for clear math, food-safety checks, and private data ownership.</span>
+          <div className="flex items-center gap-4">
+            <Link href={isSignedIn ? "/settings" : "/login?callbackUrl=/settings"} className="hover:text-foreground">
+              Data Export &amp; Account
+            </Link>
+            <Link href={isSignedIn ? "/feedback" : "/login?callbackUrl=/feedback"} className="hover:text-foreground">
+              Feedback
+            </Link>
+          </div>
+        </footer>
       </div>
     </main>
   );
