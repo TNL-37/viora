@@ -77,6 +77,7 @@ model User {
   workoutTemplates WorkoutTemplate[]
   workoutSessions  WorkoutSession[]
   coachMessages    CoachMessage[]
+  mealPlans        MealPlan[]
 }
 
 model Account {
@@ -494,4 +495,68 @@ model CoachMessage {
   createdAt   DateTime  @default(now())
 
   @@index([userId, createdAt])
+}
+
+model MealPlan {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart      DateTime
+  targetCalories Int
+  targetProteinG Int
+  targetCarbsG   Int
+  targetFatG     Int
+  dietPreference DietPreference
+  summary        String?
+  model          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  entries      MealPlanEntry[]
+  groceryItems GroceryItem[]
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekStart])
+}
+
+model MealPlanEntry {
+  id              String         @id @default(cuid())
+  mealPlanId      String
+  mealPlan        MealPlan       @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  dayIndex        Int
+  mealType        MealType
+  name            String
+  cuisineRegion   String
+  cookMinutes     Int            @default(20)
+  servingLabel    String
+  servingGrams    Float
+  calories        Float
+  proteinG        Float
+  carbsG          Float
+  fatG            Float
+  fiberG          Float?
+  dietType        DietPreference
+  allergens       String[]       @default([])
+  ingredientsJson String         @default("[]")
+  notes           String?
+  loggedAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([mealPlanId, dayIndex])
+}
+
+model GroceryItem {
+  id            String   @id @default(cuid())
+  mealPlanId    String
+  mealPlan      MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  name          String
+  quantityLabel String
+  category      String   @default("Other")
+  checked       Boolean  @default(false)
+  isCustom      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mealPlanId, category])
 }
