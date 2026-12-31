@@ -1,6 +1,5 @@
+import { getGeminiModel } from "@/lib/ai-config";
 import { coachOutputSchema, type CoachSnapshot } from "@/lib/coach";
-
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export function isCoachAiConfigured(): boolean {
   return Boolean(process.env["GEMINI_API_KEY"]?.trim());
@@ -53,7 +52,7 @@ export async function generateCoachReply(params: {
     };
   }
 
-  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = getGeminiModel();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const snapshotContext = {

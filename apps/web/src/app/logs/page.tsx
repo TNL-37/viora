@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
 import { LogsWorkspace } from "@/components/logs-workspace";
 import { getLogsPageData } from "@/lib/logging-queries";
+
+export const metadata: Metadata = { title: "Daily Logs" };
 
 export default async function LogsPage() {
   const session = await auth();

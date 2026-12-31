@@ -1,3 +1,4 @@
+import { getGeminiModel } from "@/lib/ai-config";
 import { DIET_TYPES, MEAL_TYPES, normalizeAllergens, round1, type MealType } from "@/lib/nutrition";
 import {
   GROCERY_CATEGORIES,
@@ -8,8 +9,6 @@ import {
   type MealIngredient,
   type PlannerProfileContext,
 } from "@/lib/planner";
-
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export function isPlannerAiConfigured(): boolean {
   return Boolean(process.env["GEMINI_API_KEY"]?.trim());
@@ -159,7 +158,7 @@ export async function generateWeeklyPlanWithGemini(params: {
     };
   }
 
-  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = getGeminiModel();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const slots = resolveMealSlots(params.profile.mealsPerDay);
   const { profile } = params;
@@ -262,7 +261,7 @@ export async function generateSwapMealWithGemini(params: {
     };
   }
 
-  const model = process.env["GEMINI_MODEL"]?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = getGeminiModel();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const { profile, currentMeal } = params;
 

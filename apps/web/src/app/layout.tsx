@@ -39,7 +39,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
   applicationName: "VIORA",
-  title: "VIORA \u2014 AI Fitness & Health Intelligence",
+  title: {
+    default: "VIORA \u2014 AI Fitness & Health Intelligence",
+    template: "%s | VIORA",
+  },
   description:
     "Data-driven fitness platform combining adaptive TDEE, readiness modeling, confidence-aware nutrition tracking, weekly meal planning, and explainable AI coaching.",
   manifest: "/manifest.webmanifest",

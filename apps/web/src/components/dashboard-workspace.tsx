@@ -7,7 +7,10 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Calendar,
+  CalendarDays,
+  Camera,
   CheckCircle2,
   Circle,
   Droplets,
@@ -20,6 +23,7 @@ import {
   RotateCcw,
   Ruler,
   Scale,
+  ShoppingCart,
   Sparkles,
   Target,
   Undo2,
@@ -933,6 +937,7 @@ export function DashboardWorkspace({ data }: { data: DashboardPageData }) {
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <UtensilsCrossed className="h-3.5 w-3.5 text-viora-emerald" />
                 Nutrition Today
+                <span className="ml-1 inline-flex items-center gap-0.5 rounded border border-viora-emerald/30 bg-viora-emerald/10 px-1.5 py-0.5 font-mono text-[9px] text-viora-emerald"><Camera className="h-2.5 w-2.5" /> Photo</span>
               </span>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-viora-emerald" />
             </div>
@@ -1025,6 +1030,78 @@ export function DashboardWorkspace({ data }: { data: DashboardPageData }) {
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-viora-emerald">
             <Sparkles className="h-3.5 w-3.5" />
             Open Coach Chat
+          </span>
+        </Link>
+      </section>
+
+      {/* Meal Planner & Analytics Quick Hub */}
+      <section className="grid gap-4 md:grid-cols-2">
+        <Link
+          href="/planner"
+          className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-viora-cyan/40"
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <CalendarDays className="h-3.5 w-3.5 text-viora-cyan" />
+                Weekly Meal Planner
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-viora-cyan" />
+            </div>
+            {data.planner.hasPlan ? (
+              <>
+                <p className="font-mono text-lg font-bold text-foreground">
+                  {data.planner.todayLoggedCount}/{data.planner.todayMealsCount}
+                  <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">
+                    today&apos;s planned meals logged
+                  </span>
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {data.planner.nextMealName
+                    ? `Next: ${data.planner.nextMealName}`
+                    : `Week of ${data.planner.weekStartIso}`}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold text-foreground">
+                  Build your 7-day menu &amp; grocery list
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Tailored to your Adaptive TDEE macros, diet, allergies, and cook-time limit.
+                </p>
+              </>
+            )}
+          </div>
+          {data.planner.hasPlan ? (
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-viora-cyan">
+              <ShoppingCart className="h-3.5 w-3.5" />
+              {data.planner.groceriesRemaining} of {data.planner.groceriesTotal} grocery items left
+            </span>
+          ) : null}
+        </Link>
+
+        <Link
+          href="/analytics"
+          className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-viora-amber/40"
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <BarChart3 className="h-3.5 w-3.5 text-viora-amber" />
+                Analytics &amp; Data Export
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-viora-amber" />
+            </div>
+            <p className="text-sm font-semibold text-foreground">
+              Calories vs. weight, e1RM curves &amp; recovery
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Inspect 14D / 30D / 90D / 1Y trends and download CSV or full JSON backups anytime.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-viora-amber">
+            Open Analytics Lab
           </span>
         </Link>
       </section>

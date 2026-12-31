@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
@@ -9,6 +10,8 @@ type NutritionPageProps = {
     date?: string;
   }>;
 };
+
+export const metadata: Metadata = { title: "Nutrition" };
 
 export default async function NutritionPage({ searchParams }: NutritionPageProps) {
   const [session, params] = await Promise.all([auth(), searchParams]);

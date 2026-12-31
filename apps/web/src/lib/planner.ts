@@ -365,3 +365,33 @@ export function aggregateGroceryItems(
       category: entry.category,
     }));
 }
+
+export const clearCheckedGroceriesSchema = z.object({
+  mealPlanId: z.string().trim().min(1),
+});
+
+export function formatGroceryListForCopy(
+  weekStartIso: string,
+  items: ReadonlyArray<{ name: string; quantityLabel: string; category: string; checked: boolean }>,
+): string {
+  const remaining = items.filter((item) => !item.checked);
+  if (remaining.length === 0) {
+    return `VIORA Grocery List (Week of ${weekStartIso})\nAll items checked off!`;
+  }
+  const byCat = new Map<string, Array<{ name: string; quantityLabel: string }>>();
+  for (const item of remaining) {
+    const list = byCat.get(item.category) ?? [];
+    list.push({ name: item.name, quantityLabel: item.quantityLabel });
+    byCat.set(item.category, list);
+  }
+  const lines: string[] = [`VIORA Grocery List (Week of ${weekStartIso})`];
+  for (const cat of GROCERY_CATEGORIES) {
+    const list = byCat.get(cat);
+    if (!list || list.length === 0) continue;
+    lines.push(`\n${cat}`);
+    for (const row of list) {
+      lines.push(`- [ ] ${row.name} (${row.quantityLabel})`);
+    }
+  }
+  return lines.join("\n");
+}
