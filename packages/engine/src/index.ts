@@ -7,3 +7,4 @@ export * from "./energy";
 export * from "./smoothing";
 export * from "./adaptive";
 export * from "./recovery";
+export * from "./training";

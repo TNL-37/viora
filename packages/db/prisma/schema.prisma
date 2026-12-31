@@ -73,6 +73,9 @@ model User {
   dailyCheckIns    DailyCheckIn[]
   foodItems        FoodItem[]
   mealLogs         MealLog[]
+  exercises        Exercise[]
+  workoutTemplates WorkoutTemplate[]
+  workoutSessions  WorkoutSession[]
 }
 
 model Account {
@@ -310,4 +313,167 @@ model MealLogItem {
 
   @@index([mealLogId])
   @@index([foodItemId])
+}
+
+enum MuscleGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  QUADS
+  HAMSTRINGS
+  GLUTES
+  CALVES
+  CORE
+  FULL_BODY
+}
+
+enum MovementPattern {
+  PUSH_HORIZONTAL
+  PUSH_VERTICAL
+  PULL_HORIZONTAL
+  PULL_VERTICAL
+  SQUAT
+  HINGE
+  LUNGE
+  CARRY
+  ISOLATION
+  CORE
+  CARDIO
+}
+
+enum ExerciseSource {
+  CURATED
+  CUSTOM
+}
+
+model Exercise {
+  id                 String          @id @default(cuid())
+  slug               String?         @unique
+  userId             String?
+  user               User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  primaryMuscle      MuscleGroup
+  secondaryMuscles   MuscleGroup[]   @default([])
+  pattern            MovementPattern
+  equipment          EquipmentType[] @default([])
+  isCompound         Boolean         @default(false)
+  isUnilateral       Boolean         @default(false)
+  isBodyweight       Boolean         @default(false)
+  injuryFlags        String[]        @default([])
+  substitutionSlugs  String[]        @default([])
+  defaultRepMin      Int             @default(8)
+  defaultRepMax      Int             @default(12)
+  defaultSets        Int             @default(3)
+  defaultRestSeconds Int             @default(90)
+  incrementKg        Float           @default(2.5)
+  instructions       String?
+  source             ExerciseSource  @default(CURATED)
+  isArchived         Boolean         @default(false)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  templateExercises WorkoutTemplateExercise[]
+  workoutExercises  WorkoutExercise[]
+
+  @@index([userId, name])
+  @@index([primaryMuscle])
+  @@index([pattern])
+}
+
+model WorkoutTemplate {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  focus      String?
+  orderIndex Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  exercises WorkoutTemplateExercise[]
+  sessions  WorkoutSession[]
+
+  @@index([userId, orderIndex])
+}
+
+model WorkoutTemplateExercise {
+  id           String          @id @default(cuid())
+  templateId   String
+  template     WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exerciseId   String
+  exercise     Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  orderIndex   Int             @default(0)
+  targetSets   Int             @default(3)
+  targetRepMin Int             @default(8)
+  targetRepMax Int             @default(12)
+  targetRir    Int             @default(2)
+  restSeconds  Int             @default(90)
+  notes        String?
+
+  @@index([templateId, orderIndex])
+}
+
+model WorkoutSession {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId      String?
+  template        WorkoutTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  title           String
+  date            DateTime
+  startedAt       DateTime         @default(now())
+  completedAt     DateTime?
+  durationMinutes Int?
+  readinessScore  Int?
+  sessionRpe      Int?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  exercises WorkoutExercise[]
+
+  @@index([userId, date])
+  @@index([userId, completedAt])
+}
+
+model WorkoutExercise {
+  id           String         @id @default(cuid())
+  sessionId    String
+  session      WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId   String?
+  exercise     Exercise?      @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  name         String
+  orderIndex   Int            @default(0)
+  targetRepMin Int            @default(8)
+  targetRepMax Int            @default(12)
+  targetRir    Int            @default(2)
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  sets WorkoutSet[]
+
+  @@index([sessionId, orderIndex])
+  @@index([exerciseId])
+}
+
+model WorkoutSet {
+  id                String          @id @default(cuid())
+  workoutExerciseId String
+  workoutExercise   WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+  setNumber         Int
+  weightKg          Float           @default(0)
+  reps              Int
+  rir               Int?
+  isWarmup          Boolean         @default(false)
+  isCompleted       Boolean         @default(true)
+  isPr              Boolean         @default(false)
+  estimated1RmKg    Float?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([workoutExerciseId, setNumber])
 }
