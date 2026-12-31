@@ -127,6 +127,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         >
           Back to home
         </Link>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border pt-4 text-[11px] text-muted-foreground">
+          <Link href="/privacy" className="hover:text-foreground hover:underline">
+            Privacy Policy
+          </Link>
+          <span>&middot;</span>
+          <Link href="/terms" className="hover:text-foreground hover:underline">
+            Terms of Use
+          </Link>
+        </div>
       </div>
     </main>
   );
