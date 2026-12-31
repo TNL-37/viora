@@ -19,7 +19,9 @@ import {
   type FoodSearchItem,
   type MealType,
 } from "@/lib/nutrition";
+import { validateVisionUpload } from "@/lib/food-vision";
 import {
+  estimateMealFromPhotoWithGemini,
   estimateMealWithGemini,
   searchOpenFoodFacts,
 } from "@/lib/nutrition-providers";
@@ -127,6 +129,69 @@ export async function estimateMealWithAiAction(
   }
 
   return { ok: true, items: result.items, model: result.model };
+}
+
+export async function estimateMealFromPhotoAction(
+  formData: FormData,
+): Promise<
+  ActionResult<{
+    items: AiFoodDraftItem[];
+    model: string;
+    mealSummary: string | null;
+  }>
+> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return { ok: false, error: "Please sign in first." };
+
+  if (isAiRateLimited(userId, Date.now())) {
+    return {
+      ok: false,
+      error: "Too many AI lookups in a short span. Please wait a minute and try again.",
+    };
+  }
+
+  const fileEntry = formData.get("photo");
+  if (!(fileEntry instanceof File)) {
+    return { ok: false, error: "Choose a meal photo to scan." };
+  }
+
+  const noteEntry = formData.get("note");
+  const rawNote = typeof noteEntry === "string" ? noteEntry : "";
+
+  const arrayBuf = await fileEntry.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuf);
+  const validation = validateVisionUpload({
+    bytes,
+    declaredMime: fileEntry.type,
+    note: rawNote,
+  });
+
+  if (!validation.ok) {
+    return { ok: false, error: validation.error };
+  }
+
+  const profile = await getUserFoodSafetyProfile(userId);
+  if (!profile) return { ok: false, error: "Complete onboarding first." };
+
+  const base64Data = Buffer.from(bytes).toString("base64");
+  const result = await estimateMealFromPhotoWithGemini({
+    base64Data,
+    mimeType: validation.mimeType,
+    note: validation.note,
+    profile,
+  });
+
+  if (!result.ok) {
+    return { ok: false, error: result.error };
+  }
+
+  return {
+    ok: true,
+    items: result.items,
+    model: result.model,
+    mealSummary: result.mealSummary,
+  };
 }
 
 export async function logFoodItemAction(
