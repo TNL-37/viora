@@ -145,6 +145,7 @@ export async function saveProfileAction(
         });
 
         if (mode === "onboarding") {
+        if (data.startingWeightKg !== null) {
           const weightCount = await tx.weightLog.count({ where: { userId } });
           if (weightCount === 0) {
             await tx.weightLog.create({
@@ -155,6 +156,7 @@ export async function saveProfileAction(
               },
             });
           }
+        }
 
           if (
             data.waistCm !== null ||
@@ -200,6 +202,11 @@ export async function saveProfileAction(
   revalidatePath("/logs");
   revalidatePath("/measurements");
   revalidatePath("/dashboard");
+  revalidatePath("/nutrition");
+  revalidatePath("/planner");
+  revalidatePath("/workouts");
+  revalidatePath("/coach");
+  revalidatePath("/analytics");
 
   return {
     ok: true,

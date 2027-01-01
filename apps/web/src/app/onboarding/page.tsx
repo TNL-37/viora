@@ -86,9 +86,7 @@ export default async function OnboardingPage() {
             Build your athlete profile
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Required fields power your real-time BMI, BMR, TDEE, and target date
-            preview on the right. Everything optional can be updated anytime in
-            Settings.
+            Name and date of birth enable age-aware safety floors. Skip any detail you don&apos;t know yet &mdash; sensible defaults stay in place and everything can be updated anytime in Settings.
           </p>
         </div>
 

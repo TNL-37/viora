@@ -556,7 +556,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       name: name.trim(),
       username: cleanedUsername ? cleanedUsername.toLowerCase() : null,
       dateOfBirth: dateOfBirth.trim(),
-      sex,
+      sex: sex || null,
       unitSystem: unit,
       timezone: effectiveTimezone,
       heightCm: canonical.heightCm,
@@ -564,7 +564,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       targetWeightKg: canonical.targetWeightKg,
       activityLevel,
       goal,
-      weeklyRateKg: canonical.weeklyRateKg ?? 0,
+      weeklyRateKg: canonical.weeklyRateKg,
       experienceLevel: experienceLevel || null,
       trainingDaysPerWeek: parseOptionalInt(trainingDaysText),
       equipment: equipment || null,
@@ -611,21 +611,21 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
 
   const applyCanonicalDraft = useCallback((d: ProfileInput) => {
     const isImp = d.unitSystem === "IMPERIAL";
-    const ftIn = cmToFtIn(d.heightCm);
+    const ftIn = d.heightCm !== null ? cmToFtIn(d.heightCm) : null;
     setUnit(d.unitSystem);
     setName(d.name);
     setUsername(d.username ?? "");
     setDateOfBirth(d.dateOfBirth);
-    setSex(d.sex);
+    setSex(d.sex ?? "");
     setCustomTimezone(d.timezone);
-    setHeightCmText(formatNum(d.heightCm, 1));
-    setHeightFtText(String(ftIn.feet));
-    setHeightInText(String(ftIn.inches));
-    setCurrentWeightText(formatNum(isImp ? kgToLb(d.startingWeightKg) : d.startingWeightKg, 1));
-    setTargetWeightText(formatNum(isImp ? kgToLb(d.targetWeightKg) : d.targetWeightKg, 1));
+    setHeightCmText(d.heightCm !== null ? formatNum(d.heightCm, 1) : "");
+    setHeightFtText(ftIn !== null ? String(ftIn.feet) : "");
+    setHeightInText(ftIn !== null ? String(ftIn.inches) : "");
+    setCurrentWeightText(d.startingWeightKg !== null ? formatNum(isImp ? kgToLb(d.startingWeightKg) : d.startingWeightKg, 1) : "");
+    setTargetWeightText(d.targetWeightKg !== null ? formatNum(isImp ? kgToLb(d.targetWeightKg) : d.targetWeightKg, 1) : "");
     setActivityLevel(d.activityLevel);
     setGoal(d.goal);
-    setWeeklyRateText(formatNum(isImp ? kgToLb(d.weeklyRateKg) : d.weeklyRateKg, isImp ? 1 : 2));
+    setWeeklyRateText(d.weeklyRateKg !== null ? formatNum(isImp ? kgToLb(d.weeklyRateKg) : d.weeklyRateKg, isImp ? 1 : 2) : "");
     setExperienceLevel(d.experienceLevel ?? "");
     setTrainingDaysText(d.trainingDaysPerWeek !== null ? String(d.trainingDaysPerWeek) : "");
     setEquipment(d.equipment ?? "");
@@ -935,12 +935,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     setErrorMessage(null);
     setFieldErrors({});
 
-    const payload = {
-      ...rawPayload,
-      heightCm: rawPayload.heightCm ?? NaN,
-      startingWeightKg: rawPayload.startingWeightKg ?? NaN,
-      targetWeightKg: rawPayload.targetWeightKg ?? NaN,
-    };
+    const payload = rawPayload;
 
     startTransition(async () => {
       const result = await saveProfileAction(payload, mode);
@@ -1007,7 +1002,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
                 1. Identity &amp; Units
               </h2>
               <p className="text-xs text-muted-foreground">
-                Required basics to personalize your calculations and local day
+                Name and date of birth are required for age-aware safety floors. Skip any detail you don&apos;t know yet and update it anytime in Settings.
                 boundaries.
               </p>
             </div>
@@ -1108,9 +1103,9 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
 
           <div className="space-y-1.5">
             <span className={LABEL_CLASS}>
-              Biological sex (for BMR &amp; body-fat equations) *
+              Biological sex (optional &mdash; for BMR &amp; body-fat equations)
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {BIOLOGICAL_SEXES.map((option) => (
                 <button
                   key={option}
@@ -1129,6 +1124,17 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
                       : "Other"}
                 </button>
               ))}
+                    <button
+                      type="button"
+                      onClick={() => setSex("")}
+                      className={`h-10 rounded-lg border text-sm font-medium transition-colors ${
+                        sex === ""
+                          ? "border-primary bg-primary/15 text-viora-emerald"
+                          : "border-border bg-background text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Skip for now
+                    </button>
             </div>
             {fieldErrors["sex"] ? (
               <p className="text-xs text-destructive">{fieldErrors["sex"]}</p>
@@ -1151,7 +1157,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
             {unit === "METRIC" ? (
               <div className="space-y-1.5">
                 <label htmlFor="heightCm" className={LABEL_CLASS}>
-                  Height (cm) *
+                  Height (cm) (optional)
                 </label>
                 <input
                   id="heightCm"
@@ -1173,7 +1179,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
               </div>
             ) : (
               <div className="space-y-1.5">
-                <span className={LABEL_CLASS}>Height (ft / in) *</span>
+                <span className={LABEL_CLASS}>Height (ft / in) (optional)</span>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     aria-label="Height feet"
@@ -1209,7 +1215,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
 
             <div className="space-y-1.5">
               <label htmlFor="currentWeight" className={LABEL_CLASS}>
-                Current weight ({weightUnitLabel}) *
+                Current weight ({weightUnitLabel}) (optional)
               </label>
               <input
                 id="currentWeight"
@@ -1230,7 +1236,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
 
             <div className="space-y-1.5">
               <label htmlFor="targetWeight" className={LABEL_CLASS}>
-                Target weight ({weightUnitLabel}) *
+                Target weight ({weightUnitLabel}) (optional)
               </label>
               <input
                 id="targetWeight"
@@ -1251,7 +1257,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           </div>
 
           <div className="space-y-2">
-            <span className={LABEL_CLASS}>Activity level *</span>
+            <span className={LABEL_CLASS}>Activity level (defaults to Moderate)</span>
             <div className="grid gap-2 sm:grid-cols-2">
               {ACTIVITY_LEVELS.map((level) => {
                 const meta = ACTIVITY_META[level];
@@ -1289,7 +1295,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           </div>
 
           <div className="space-y-2">
-            <span className={LABEL_CLASS}>Primary goal *</span>
+            <span className={LABEL_CLASS}>Primary goal (defaults to Maintain)</span>
             <div className="grid gap-2 sm:grid-cols-3">
               {GOAL_TYPES.map((g) => {
                 const meta = GOAL_META[g];

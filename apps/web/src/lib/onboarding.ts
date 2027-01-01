@@ -161,24 +161,24 @@ export const profileInputSchema = z.object({
       },
       { error: "Enter a valid date of birth (age 13-110)." },
     ),
-  sex: z.enum(BIOLOGICAL_SEXES, { error: "Select a biological sex option." }),
+  sex: z.enum(BIOLOGICAL_SEXES, { error: "Select a biological sex option." }).nullable(),
   unitSystem: z.enum(UNIT_SYSTEMS, { error: "Select a unit system." }),
   timezone: z.string().trim().min(1).max(64),
   heightCm: z
     .number({ error: "Enter a valid height." })
     .finite()
     .min(100, { error: "Height must be at least 100 cm." })
-    .max(250, { error: "Height must be 250 cm or less." }),
+    .max(250, { error: "Height must be 250 cm or less." }).nullable(),
   startingWeightKg: z
     .number({ error: "Enter a valid weight." })
     .finite()
     .min(25, { error: "Weight must be at least 25 kg." })
-    .max(350, { error: "Weight must be 350 kg or less." }),
+    .max(350, { error: "Weight must be 350 kg or less." }).nullable(),
   targetWeightKg: z
     .number({ error: "Enter a valid target weight." })
     .finite()
     .min(25, { error: "Target weight must be at least 25 kg." })
-    .max(350, { error: "Target weight must be 350 kg or less." }),
+    .max(350, { error: "Target weight must be 350 kg or less." }).nullable(),
   activityLevel: z.enum(ACTIVITY_LEVELS, {
     error: "Select an activity level.",
   }),
@@ -187,7 +187,7 @@ export const profileInputSchema = z.object({
     .number({ error: "Enter a valid weekly rate." })
     .finite()
     .min(0, { error: "Weekly rate cannot be negative." })
-    .max(1.5, { error: "Weekly rate must be 1.5 kg/week or less." }),
+    .max(1.5, { error: "Weekly rate must be 1.5 kg/week or less." }).nullable(),
   experienceLevel: z.enum(EXPERIENCE_LEVELS).nullable(),
   trainingDaysPerWeek: z.number().int().min(1).max(7).nullable(),
   equipment: z.enum(EQUIPMENT_TYPES).nullable(),
