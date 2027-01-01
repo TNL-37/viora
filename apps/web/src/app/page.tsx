@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowRight,
   BarChart3,
@@ -70,9 +71,7 @@ export default async function HomePage() {
       <div className="mx-auto flex max-w-5xl flex-col gap-12">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 text-sm font-bold text-primary ring-1 ring-primary/30">
-              V
-            </span>
+            <Image src="/icon-192.png" alt="VIORA" width={36} height={36} priority className="h-9 w-9 rounded-lg object-cover ring-1 ring-white/15" />
             <span className="text-xl font-semibold tracking-tight">VIORA</span>
           </div>
 

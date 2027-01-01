@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { auth, signIn, signOut } from "@/auth";
 import { Button } from "@/components/ui/button";
 
@@ -36,9 +37,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
         <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-sm">
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-              VIORA
-            </p>
+            <div className="flex items-center gap-2.5"><Image src="/icon-192.png" alt="VIORA" width={32} height={32} priority className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/15" /><p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">VIORA</p></div>
             <h1 className="text-2xl font-semibold tracking-tight">
               You&apos;re signed in
             </h1>
@@ -84,9 +83,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
       <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-8 shadow-sm">
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            VIORA
-          </p>
+          <div className="flex items-center gap-2.5"><Image src="/icon-192.png" alt="VIORA" width={32} height={32} priority className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/15" /><p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">VIORA</p></div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Sign in to VIORA
           </h1>

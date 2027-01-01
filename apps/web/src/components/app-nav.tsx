@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   Activity,
   BarChart3,
@@ -58,9 +59,7 @@ export function AppNav({ active, eyebrow, title, description }: AppNavProps) {
     <header className="mb-6 space-y-4 border-b border-border pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-viora-emerald">
-            {eyebrow}
-          </p>
+          <Link href="/dashboard" className="inline-flex items-center gap-2 transition-opacity hover:opacity-85"><Image src="/icon-192.png" alt="VIORA" width={24} height={24} className="h-6 w-6 rounded-md object-cover ring-1 ring-white/15" /><span className="font-mono text-xs font-semibold uppercase tracking-[0.22em] text-viora-emerald">{eyebrow}</span></Link>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {title}
           </h1>
