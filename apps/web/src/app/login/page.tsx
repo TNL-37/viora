@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import Image from "next/image";
 import { auth, signIn, signOut } from "@/auth";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,11 @@ function getSafeCallbackUrl(raw?: string): string {
 export const metadata: Metadata = { title: "Sign In" };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const [session, params] = await Promise.all([auth(), searchParams]);
+  const [cookieStore, params] = await Promise.all([cookies(), searchParams]);
+  const hasSessionCookie =
+    cookieStore.has("authjs.session-token") ||
+    cookieStore.has("__Secure-authjs.session-token");
+  const session = hasSessionCookie ? await auth() : null;
   const callbackUrl = getSafeCallbackUrl(params.callbackUrl);
   const googleEnabled = Boolean(
     process.env["AUTH_GOOGLE_ID"] && process.env["AUTH_GOOGLE_SECRET"],

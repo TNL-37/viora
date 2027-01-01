@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -63,7 +64,11 @@ const MODULES = [
 ];
 
 export default async function HomePage() {
-  const session = await auth();
+  const cookieStore = await cookies();
+  const hasSessionCookie =
+    cookieStore.has("authjs.session-token") ||
+    cookieStore.has("__Secure-authjs.session-token");
+  const session = hasSessionCookie ? await auth() : null;
   const isSignedIn = Boolean(session?.user?.id);
 
   return (

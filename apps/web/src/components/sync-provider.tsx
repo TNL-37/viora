@@ -39,6 +39,7 @@ interface SyncContextValue {
 
 const CHANNEL_NAME = "viora-sync";
 const MIN_REFRESH_GAP_MS = 2500;
+const PASSIVE_REFRESH_GAP_MS = 60_000;
 
 const SyncContext = createContext<SyncContextValue | null>(null);
 
@@ -86,14 +87,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerRefresh = useCallback(
-    (force = false) => {
+    (force = false, minGapMs = MIN_REFRESH_GAP_MS) => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
       if (!force && busySourcesRef.current.size > 0) {
         needsRefreshRef.current = true;
         return;
       }
       const now = Date.now();
-      if (!force && now - lastRefreshAtRef.current < MIN_REFRESH_GAP_MS) {
+      if (!force && now - lastRefreshAtRef.current < minGapMs) {
         return;
       }
       lastRefreshAtRef.current = now;
@@ -138,6 +139,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     if (!tabIdRef.current) {
       tabIdRef.current = createTabId();
     }
+    if (lastRefreshAtRef.current === 0) {
+      lastRefreshAtRef.current = Date.now();
+    }
     const payload: SyncMessage = {
       senderId: tabIdRef.current,
       scope,
@@ -175,12 +179,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     }
 
     const handleFocus = () => {
-      triggerRefresh(false);
+      triggerRefresh(false, PASSIVE_REFRESH_GAP_MS);
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        triggerRefresh(false);
+        triggerRefresh(false, PASSIVE_REFRESH_GAP_MS);
       }
     };
 
