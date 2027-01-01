@@ -1,7 +1,7 @@
 import { prisma } from "@viora/db";
 import { MS_PER_DAY, parseIsoDateKey, toIsoDateKey } from "@viora/engine";
 import { shiftIsoDate } from "@/lib/dashboard";
-import { getLogsPageData } from "@/lib/logging-queries";
+import { type LogsPageData, getLogsPageData } from "@/lib/logging-queries";
 import {
   MEAL_TYPES,
   checkFoodSafety,
@@ -101,9 +101,10 @@ export async function getNutritionPageData(
   userId: string,
   requestedDateIso?: string,
   now: Date = new Date(),
+  preloadedLogs?: LogsPageData,
 ): Promise<NutritionPageData | null> {
   const [logs, safetyProfile] = await Promise.all([
-    getLogsPageData(userId, now),
+    preloadedLogs ? Promise.resolve(preloadedLogs) : getLogsPageData(userId, now),
     getUserFoodSafetyProfile(userId),
   ]);
 

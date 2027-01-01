@@ -10,10 +10,8 @@ import {
   type DashboardPageData,
 } from "@/lib/dashboard";
 import { getIsoDateInTimezone } from "@/lib/logging";
-import {
-  getLogsPageData,
-  getMeasurementsPageData,
-} from "@/lib/logging-queries";
+import { getAuthenticatedProfileContext, getLogsPageData,
+  getMeasurementsPageData, } from "@/lib/logging-queries";
 import { getNutritionPageData } from "@/lib/nutrition-queries";
 import { getMondayIso } from "@/lib/planner";
 import { getWorkoutsPageData } from "@/lib/workout-queries";
@@ -22,14 +20,27 @@ export async function getDashboardPageData(
   userId: string,
   now: Date = new Date(),
 ): Promise<DashboardPageData | null> {
+  const profile = await getAuthenticatedProfileContext(userId);
+  if (!profile) return null;
+
   const streakSince = new Date(now.getTime() - 90 * MS_PER_DAY);
   const streakSinceDate = parseIsoDateKey(toIsoDateKey(streakSince)) ?? streakSince;
+  const tz = profile.timezone;
+  const todayIso = getIsoDateInTimezone(now, tz);
+  const currentWeekStartIso = getMondayIso(todayIso);
+  const currentWeekStartDate = parseIsoDateKey(currentWeekStartIso);
+
+  const logsPromise = getLogsPageData(userId, now, profile);
+  const nutritionPromise = logsPromise.then((resolvedLogs) =>
+    resolvedLogs ? getNutritionPageData(userId, undefined, now, resolvedLogs) : null,
+  );
 
   const [
     logs,
     measurements,
     nutrition,
     workouts,
+    activePlan,
     weightDates,
     waterDates,
     sleepDates,
@@ -37,10 +48,23 @@ export async function getDashboardPageData(
     measurementDates,
     workoutDates,
   ] = await Promise.all([
-    getLogsPageData(userId, now),
-    getMeasurementsPageData(userId, now),
-    getNutritionPageData(userId),
-    getWorkoutsPageData(userId),
+    logsPromise,
+    getMeasurementsPageData(userId, now, profile),
+    nutritionPromise,
+    getWorkoutsPageData(userId, undefined, now),
+    currentWeekStartDate
+      ? prisma.mealPlan.findUnique({
+          where: { userId_weekStart: { userId, weekStart: currentWeekStartDate } },
+          select: {
+            entries: {
+              select: { dayIndex: true, mealType: true, name: true, loggedAt: true },
+            },
+            groceryItems: {
+              select: { checked: true },
+            },
+          },
+        })
+      : Promise.resolve(null),
     prisma.weightLog.findMany({
       where: { userId, loggedAt: { gte: streakSince } },
       select: { loggedAt: true },
@@ -75,7 +99,6 @@ export async function getDashboardPageData(
 
   if (!logs || !measurements) return null;
 
-  const tz = logs.profile.timezone;
   const activeDates: string[] = [];
   for (const r of weightDates) activeDates.push(getIsoDateInTimezone(r.loggedAt, tz));
   for (const r of waterDates) activeDates.push(getIsoDateInTimezone(r.loggedAt, tz));
@@ -150,21 +173,7 @@ export async function getDashboardPageData(
   const adaptive = logs.adaptiveTdee;
   const targets = nutrition?.targets ?? null;
 
-  const currentWeekStartIso = getMondayIso(logs.todayIso);
-  const currentWeekStartDate = parseIsoDateKey(currentWeekStartIso);
-  const activePlan = currentWeekStartDate
-    ? await prisma.mealPlan.findUnique({
-        where: { userId_weekStart: { userId, weekStart: currentWeekStartDate } },
-        select: {
-          entries: {
-            select: { dayIndex: true, mealType: true, name: true, loggedAt: true },
-          },
-          groceryItems: {
-            select: { checked: true },
-          },
-        },
-      })
-    : null;
+
   const todayUtcMs = parseIsoDateKey(logs.todayIso)?.getTime() ?? 0;
   const weekStartMs = currentWeekStartDate?.getTime() ?? 0;
   const todayDayIndex = Math.max(0, Math.min(6, Math.floor((todayUtcMs - weekStartMs) / MS_PER_DAY)));

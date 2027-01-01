@@ -193,8 +193,9 @@ export interface LogsPageData {
 export async function getLogsPageData(
   userId: string,
   now: Date = new Date(),
+  preloadedProfile?: AuthenticatedProfileContext,
 ): Promise<LogsPageData | null> {
-  const profile = await getAuthenticatedProfileContext(userId);
+  const profile = preloadedProfile ?? (await getAuthenticatedProfileContext(userId));
   if (!profile) return null;
 
   const todayIso = getIsoDateInTimezone(now, profile.timezone);
@@ -205,8 +206,11 @@ export async function getLogsPageData(
   const weightSince = new Date(now.getTime() - 180 * MS_PER_DAY);
   const rollingSince = new Date(now.getTime() - 35 * MS_PER_DAY);
   const utcWindowSince = new Date(todayUtc.getTime() - 35 * MS_PER_DAY);
+  const calorieSince = new Date(now.getTime() - 35 * MS_PER_DAY);
+  const calorieTodayKey = getIsoDateInTimezone(now, profile.timezone || "UTC");
+  const calorieTodayDate = parseIsoDateKey(calorieTodayKey);
 
-  const [weightRows, waterRows, sleepRows, checkInRows] = await Promise.all([
+  const [weightRows, waterRows, sleepRows, checkInRows, rawMealCalories] = await Promise.all([
     prisma.weightLog.findMany({
       where: { userId, loggedAt: { gte: weightSince } },
       orderBy: { loggedAt: "desc" },
@@ -226,6 +230,20 @@ export async function getLogsPageData(
       where: { userId, date: { gte: utcWindowSince } },
       orderBy: { date: "desc" },
       take: 90,
+    }),
+    prisma.mealLog.findMany({
+      where: {
+        userId,
+        date: {
+          gte: parseIsoDateKey(toIsoDateKey(calorieSince)) ?? calorieSince,
+          ...(calorieTodayDate ? { lt: calorieTodayDate } : {}),
+        },
+      },
+      select: {
+        date: true,
+        items: { select: { calories: true } },
+      },
+      take: 500,
     }),
   ]);
 
@@ -360,23 +378,7 @@ export async function getLogsPageData(
       : null;
 
   // Feed completed prior-day meal logs into Adaptive TDEE (falls back to baseline if <7 days).
-  const calorieSince = new Date(now.getTime() - 35 * MS_PER_DAY);
-  const calorieTodayKey = getIsoDateInTimezone(now, profile.timezone || "UTC");
-  const calorieTodayDate = parseIsoDateKey(calorieTodayKey);
-  const rawMealCalories = await prisma.mealLog.findMany({
-    where: {
-      userId,
-      date: {
-        gte: parseIsoDateKey(toIsoDateKey(calorieSince)) ?? calorieSince,
-        ...(calorieTodayDate ? { lt: calorieTodayDate } : {}),
-      },
-    },
-    select: {
-      date: true,
-      items: { select: { calories: true } },
-    },
-    take: 500,
-  });
+
   const calorieTotalsByDay = new Map<string, number>();
   for (const meal of rawMealCalories) {
     const key = toIsoDateKey(meal.date);
@@ -491,8 +493,9 @@ export interface MeasurementsPageData {
 export async function getMeasurementsPageData(
   userId: string,
   now: Date = new Date(),
+  preloadedProfile?: AuthenticatedProfileContext,
 ): Promise<MeasurementsPageData | null> {
-  const profile = await getAuthenticatedProfileContext(userId);
+  const profile = preloadedProfile ?? (await getAuthenticatedProfileContext(userId));
   if (!profile) return null;
 
   const todayIso = getIsoDateInTimezone(now, profile.timezone);

@@ -23,10 +23,39 @@ export async function buildCoachContext(
   userId: string,
   now: Date = new Date(),
 ): Promise<CoachServerContext | null> {
-  const [logs, nutrition, workouts, userRow, profileRow] = await Promise.all([
-    getLogsPageData(userId, now),
-    getNutritionPageData(userId),
-    getWorkoutsPageData(userId),
+  const logsPromise = getLogsPageData(userId, now);
+  const nutritionPromise = logsPromise.then((resolvedLogs) =>
+    resolvedLogs ? getNutritionPageData(userId, undefined, now, resolvedLogs) : null,
+  );
+  const activePlanPromise = logsPromise.then((resolvedLogs) => {
+    if (!resolvedLogs) return null;
+    const planWeekStartDate = parseIsoDateKey(getMondayIso(resolvedLogs.todayIso));
+    return planWeekStartDate
+      ? prisma.mealPlan.findUnique({
+          where: { userId_weekStart: { userId, weekStart: planWeekStartDate } },
+          select: {
+            entries: {
+              select: {
+                dayIndex: true,
+                mealType: true,
+                name: true,
+                calories: true,
+                proteinG: true,
+                loggedAt: true,
+              },
+            },
+            groceryItems: {
+              select: { checked: true },
+            },
+          },
+        })
+      : null;
+  });
+
+  const [logs, nutrition, workouts, userRow, profileRow, activePlan] = await Promise.all([
+    logsPromise,
+    nutritionPromise,
+    getWorkoutsPageData(userId, undefined, now),
     prisma.user.findUnique({
       where: { id: userId },
       select: { dateOfBirth: true },
@@ -43,6 +72,7 @@ export async function buildCoachContext(
         targetSleepHours: true,
       },
     }),
+    activePlanPromise,
   ]);
 
   if (!logs || !profileRow) return null;
@@ -70,26 +100,7 @@ export async function buildCoachContext(
 
   const weekStartIso = getMondayIso(logs.todayIso);
   const weekStartDate = parseIsoDateKey(weekStartIso);
-  const activePlan = weekStartDate
-    ? await prisma.mealPlan.findUnique({
-        where: { userId_weekStart: { userId, weekStart: weekStartDate } },
-        select: {
-          entries: {
-            select: {
-              dayIndex: true,
-              mealType: true,
-              name: true,
-              calories: true,
-              proteinG: true,
-              loggedAt: true,
-            },
-          },
-          groceryItems: {
-            select: { checked: true },
-          },
-        },
-      })
-    : null;
+
   const todayUtcMs = parseIsoDateKey(logs.todayIso)?.getTime() ?? 0;
   const weekStartMs = weekStartDate?.getTime() ?? 0;
   const todayDayIndex = Math.max(
