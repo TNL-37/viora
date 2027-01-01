@@ -31,7 +31,6 @@ export default function OpenGraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={ICON_DATA_URI}
             alt="VIORA"
