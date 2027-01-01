@@ -86,7 +86,7 @@ export default async function OnboardingPage() {
             Build your athlete profile
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Name and date of birth enable age-aware safety floors. Skip any detail you don&apos;t know yet &mdash; sensible defaults stay in place and everything can be updated anytime in Settings.
+            Fill in what you know now, or skip setup completely and jump straight in. Default preferences stay in place and everything can be updated anytime in Settings.
           </p>
         </div>
 

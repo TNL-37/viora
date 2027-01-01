@@ -75,8 +75,9 @@ export async function saveProfileAction(
   }
 
   const data = parsed.data;
-  const dateOfBirth = parseUtcDateOnly(data.dateOfBirth);
-  if (!dateOfBirth) {
+  const rawDob = data.dateOfBirth.trim();
+  const dateOfBirth = rawDob ? parseUtcDateOnly(rawDob) : null;
+  if (rawDob && !dateOfBirth) {
     return {
       ok: false,
       error: "Enter a valid date of birth.",
@@ -125,7 +126,7 @@ export async function saveProfileAction(
         await tx.user.update({
           where: { id: userId },
           data: {
-            name: data.name,
+            name: data.name || null,
             username: data.username,
             dateOfBirth,
           },
@@ -212,5 +213,71 @@ export async function saveProfileAction(
     ok: true,
     redirectTo:
       mode === "onboarding" ? "/dashboard?welcome=1" : "/settings?saved=1",
+  };
+}
+
+export async function skipOnboardingAction(
+  rawTimezone?: string,
+): Promise<SaveProfileResult> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return { ok: false, error: "Please sign in to continue." };
+  }
+
+  const timezone = sanitizeTimezone((rawTimezone ?? "UTC").trim() || "UTC");
+
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.userProfile.findUnique({
+          where: { userId },
+          select: { onboardingCompletedAt: true, timezone: true },
+        });
+        const onboardingCompletedAt =
+          existing?.onboardingCompletedAt ?? new Date();
+        const resolvedTimezone =
+          existing?.timezone && existing.timezone !== "UTC"
+            ? existing.timezone
+            : timezone;
+
+        await tx.userProfile.upsert({
+          where: { userId },
+          create: {
+            userId,
+            onboardingCompletedAt,
+            timezone: resolvedTimezone,
+          },
+          update: {
+            onboardingCompletedAt,
+            timezone: resolvedTimezone,
+          },
+        });
+      },
+      { maxWait: 10000, timeout: 15000 },
+    );
+  } catch (err) {
+    console.error("skipOnboardingAction failed:", err);
+    return {
+      ok: false,
+      error: "Could not skip setup right now. Please try again.",
+    };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/onboarding");
+  revalidatePath("/settings");
+  revalidatePath("/logs");
+  revalidatePath("/measurements");
+  revalidatePath("/dashboard");
+  revalidatePath("/nutrition");
+  revalidatePath("/planner");
+  revalidatePath("/workouts");
+  revalidatePath("/coach");
+  revalidatePath("/analytics");
+
+  return {
+    ok: true,
+    redirectTo: "/dashboard?welcome=1&skipped=1",
   };
 }

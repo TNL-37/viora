@@ -27,6 +27,7 @@ import { SaveStatus } from "@/components/save-status";
 import { Button } from "@/components/ui/button";
 import {
   saveProfileAction,
+  skipOnboardingAction,
   type SaveProfileMode,
 } from "@/app/actions/profile";
 import {
@@ -925,6 +926,20 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     return () => clearTimeout(t);
   }, [draftJson, draftSnapshot, mode, onboardingDraftKey]);
 
+  function handleSkipAll() {
+    setErrorMessage(null);
+    setFieldErrors({});
+    startTransition(async () => {
+      const result = await skipOnboardingAction(effectiveTimezone);
+      if (!result.ok) {
+        setErrorMessage(result.error);
+        return;
+      }
+      removeStoredDraft(onboardingDraftKey);
+      router.push(result.redirectTo);
+    });
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (mode === "settings") {
@@ -994,6 +1009,29 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           </div>
         ) : null}
 
+        {mode === "onboarding" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/80 px-5 py-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-foreground">
+                Want to jump straight in?
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Skip all setup details for now and keep default preferences. Add
+                or edit anything later in Settings.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isPending}
+              onClick={handleSkipAll}
+            >
+              Skip for now
+            </Button>
+          </div>
+        ) : null}
+
         {/* Section 1: Basics & Units */}
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1002,8 +1040,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
                 1. Identity &amp; Units
               </h2>
               <p className="text-xs text-muted-foreground">
-                Name and date of birth are required for age-aware safety floors. Skip any detail you don&apos;t know yet and update it anytime in Settings.
-                boundaries.
+                Fill in what you know now or skip setup completely. Default preferences stay in place and everything can be updated anytime in Settings.
               </p>
             </div>
             <div className="inline-flex rounded-lg border border-border bg-muted/50 p-1">
@@ -1027,7 +1064,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="name" className={LABEL_CLASS}>
-                Display name *
+                Display name (optional)
               </label>
               <input
                 id="name"
@@ -1064,7 +1101,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
 
             <div className="space-y-1.5">
               <label htmlFor="dateOfBirth" className={LABEL_CLASS}>
-                Date of birth *
+                Date of birth (optional)
               </label>
               <input
                 id="dateOfBirth"
@@ -1479,7 +1516,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           </div>
 
           <div className="space-y-2">
-            <span className={LABEL_CLASS}>Diet preference *</span>
+            <span className={LABEL_CLASS}>Diet preference (defaults to Non-vegetarian)</span>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {DIET_PREFERENCES.map((pref) => (
                 <button
@@ -1716,7 +1753,9 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
                 lastSavedAt={onboardingDraftSavedAt}
                 idleLabel="Draft saves locally"
               />
-              <Button
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" disabled={isPending} onClick={handleSkipAll}>Skip for now</Button>
+                <Button
                 type="submit"
                 disabled={isPending}
                 className="h-11 min-w-[200px] gap-2 px-6"
@@ -1733,6 +1772,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
                   </>
                 )}
               </Button>
+              </div>
             </div>
           )}
         </div>

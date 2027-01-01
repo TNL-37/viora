@@ -141,7 +141,6 @@ export const profileInputSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, { error: "Enter a display name." })
     .max(60, { error: "Display name must be 60 characters or fewer." }),
   username: z
     .string()
@@ -156,6 +155,7 @@ export const profileInputSchema = z.object({
     .trim()
     .refine(
       (val) => {
+        if (!val) return true;
         const age = calculateAgeYears(val);
         return age !== null && age >= 13 && age <= 110;
       },
