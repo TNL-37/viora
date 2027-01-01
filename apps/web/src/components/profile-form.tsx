@@ -24,6 +24,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { SaveStatus } from "@/components/save-status";
+import { MEASUREMENT_FIELDS, type MeasurementFieldKey } from "@/lib/logging";
 import { Button } from "@/components/ui/button";
 import {
   saveProfileAction,
@@ -107,6 +108,16 @@ export interface ProfileFormInitialValues {
   waistCm: number | null;
   neckCm: number | null;
   hipCm: number | null;
+  shouldersCm: number | null;
+  chestCm: number | null;
+  leftArmCm: number | null;
+  rightArmCm: number | null;
+  leftForearmCm: number | null;
+  rightForearmCm: number | null;
+  leftThighCm: number | null;
+  rightThighCm: number | null;
+  leftCalfCm: number | null;
+  rightCalfCm: number | null;
 }
 
 interface ProfileFormProps {
@@ -114,6 +125,104 @@ interface ProfileFormProps {
   userId?: string;
   initial: ProfileFormInitialValues;
   todayIso: string;
+}
+
+type ExtraMeasurementKey = Exclude<
+  MeasurementFieldKey,
+  "waistCm" | "neckCm" | "hipCm"
+>;
+
+const EXTRA_MEASUREMENT_KEYS: readonly ExtraMeasurementKey[] = [
+  "shouldersCm",
+  "chestCm",
+  "leftArmCm",
+  "rightArmCm",
+  "leftForearmCm",
+  "rightForearmCm",
+  "leftThighCm",
+  "rightThighCm",
+  "leftCalfCm",
+  "rightCalfCm",
+];
+
+const MEASUREMENT_PLACEHOLDERS: Record<
+  MeasurementFieldKey,
+  { metric: string; imperial: string }
+> = {
+  waistCm: { metric: "81", imperial: "32" },
+  neckCm: { metric: "38", imperial: "15" },
+  hipCm: { metric: "96", imperial: "38" },
+  shouldersCm: { metric: "115", imperial: "45" },
+  chestCm: { metric: "98", imperial: "39" },
+  leftArmCm: { metric: "34", imperial: "13.5" },
+  rightArmCm: { metric: "34", imperial: "13.5" },
+  leftForearmCm: { metric: "27", imperial: "10.5" },
+  rightForearmCm: { metric: "27", imperial: "10.5" },
+  leftThighCm: { metric: "56", imperial: "22" },
+  rightThighCm: { metric: "56", imperial: "22" },
+  leftCalfCm: { metric: "36", imperial: "14" },
+  rightCalfCm: { metric: "36", imperial: "14" },
+};
+
+const MEASUREMENT_GROUPS: ReadonlyArray<{
+  key: "core" | "upper" | "lower";
+  title: string;
+  hint: string;
+}> = [
+  {
+    key: "core",
+    title: "Core",
+    hint: "Waist, neck, and hip unlock U.S. Navy body-fat % estimates.",
+  },
+  {
+    key: "upper",
+    title: "Upper Body",
+    hint: "Shoulders, chest, arms, and forearms.",
+  },
+  {
+    key: "lower",
+    title: "Lower Body",
+    hint: "Thighs and calves.",
+  },
+];
+
+function createEmptyExtraMeasurements(): Record<ExtraMeasurementKey, string> {
+  return {
+    shouldersCm: "",
+    chestCm: "",
+    leftArmCm: "",
+    rightArmCm: "",
+    leftForearmCm: "",
+    rightForearmCm: "",
+    leftThighCm: "",
+    rightThighCm: "",
+    leftCalfCm: "",
+    rightCalfCm: "",
+  };
+}
+
+function extraMeasFromCanonical(
+  d: Pick<ProfileFormInitialValues, ExtraMeasurementKey>,
+  isImp: boolean,
+): Record<ExtraMeasurementKey, string> {
+  const next = createEmptyExtraMeasurements();
+  for (const key of EXTRA_MEASUREMENT_KEYS) {
+    const val = d[key];
+    next[key] =
+      val !== null ? formatNum(isImp ? cmToIn(val) : val, 1) : "";
+  }
+  return next;
+}
+
+function convertExtraMeasurements(
+  prev: Record<ExtraMeasurementKey, string>,
+  fn: (v: number) => number,
+): Record<ExtraMeasurementKey, string> {
+  const next = { ...prev };
+  for (const key of EXTRA_MEASUREMENT_KEYS) {
+    next[key] = convertField(prev[key], fn, 1);
+  }
+  return next;
 }
 
 interface OnboardingDraft {
@@ -147,6 +256,9 @@ interface OnboardingDraft {
   waistText: string;
   neckText: string;
   hipText: string;
+  measurementChoice?: "ask" | "yes" | "skip";
+  measurementMode?: Partial<Record<MeasurementFieldKey, "enter" | "skip">>;
+  extraMeas?: Partial<Record<ExtraMeasurementKey, string>>;
 }
 
 function parsePositiveFloat(raw: string): number | null {
@@ -311,6 +423,81 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       : "",
   );
 
+  const [extraMeas, setExtraMeas] = useState<
+    Record<ExtraMeasurementKey, string>
+  >(() => extraMeasFromCanonical(initial, initialIsImperial));
+  const [measurementChoice, setMeasurementChoice] = useState<
+    "ask" | "yes" | "skip"
+  >(() =>
+    MEASUREMENT_FIELDS.some((f) => initial[f.key] !== null) ? "yes" : "ask",
+  );
+  const [measurementMode, setMeasurementMode] = useState<
+    Partial<Record<MeasurementFieldKey, "enter" | "skip">>
+  >(() => {
+    const map: Partial<Record<MeasurementFieldKey, "enter" | "skip">> = {};
+    for (const field of MEASUREMENT_FIELDS) {
+      if (initial[field.key] !== null) map[field.key] = "enter";
+    }
+    return map;
+  });
+
+  function getMeasText(key: MeasurementFieldKey): string {
+    if (key === "waistCm") return waistText;
+    if (key === "neckCm") return neckText;
+    if (key === "hipCm") return hipText;
+    return extraMeas[key];
+  }
+
+  function setMeasText(key: MeasurementFieldKey, raw: string) {
+    if (key === "waistCm") setWaistText(raw);
+    else if (key === "neckCm") setNeckText(raw);
+    else if (key === "hipCm") setHipText(raw);
+    else setExtraMeas((prev) => ({ ...prev, [key]: raw }));
+    setMeasurementMode((prev) =>
+      prev[key] === "enter" ? prev : { ...prev, [key]: "enter" },
+    );
+  }
+
+  function clearAllMeasurements() {
+    setWaistText("");
+    setNeckText("");
+    setHipText("");
+    setExtraMeas(createEmptyExtraMeasurements());
+  }
+
+  function handleSkipAllMeasurements() {
+    clearAllMeasurements();
+    const skipped: Partial<Record<MeasurementFieldKey, "enter" | "skip">> = {};
+    for (const field of MEASUREMENT_FIELDS) skipped[field.key] = "skip";
+    setMeasurementMode(skipped);
+    setMeasurementChoice("skip");
+  }
+
+  function handleSkipAllSitesInList() {
+    clearAllMeasurements();
+    const skipped: Partial<Record<MeasurementFieldKey, "enter" | "skip">> = {};
+    for (const field of MEASUREMENT_FIELDS) skipped[field.key] = "skip";
+    setMeasurementMode(skipped);
+  }
+
+  function handleSelectSiteMode(
+    key: MeasurementFieldKey,
+    nextMode: "enter" | "skip",
+  ) {
+    if (nextMode === "skip") {
+      if (key === "waistCm") setWaistText("");
+      else if (key === "neckCm") setNeckText("");
+      else if (key === "hipCm") setHipText("");
+      else setExtraMeas((prev) => ({ ...prev, [key]: "" }));
+      setMeasurementMode((prev) => ({ ...prev, [key]: "skip" }));
+      return;
+    }
+    setMeasurementMode((prev) => ({ ...prev, [key]: "enter" }));
+    setTimeout(() => {
+      document.getElementById(`onb-meas-${key}`)?.focus();
+    }, 0);
+  }
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -336,6 +523,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       setWaistText((v) => convertField(v, cmToIn, 1));
       setNeckText((v) => convertField(v, cmToIn, 1));
       setHipText((v) => convertField(v, cmToIn, 1));
+      setExtraMeas((prev) => convertExtraMeasurements(prev, cmToIn));
     } else {
       const ft = parsePositiveFloat(heightFtText) ?? 0;
       const inches = parsePositiveFloat(heightInText) ?? 0;
@@ -351,6 +539,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       setWaistText((v) => convertField(v, inToCm, 1));
       setNeckText((v) => convertField(v, inToCm, 1));
       setHipText((v) => convertField(v, inToCm, 1));
+      setExtraMeas((prev) => convertExtraMeasurements(prev, inToCm));
     }
 
     setUnit(nextUnit);
@@ -406,6 +595,48 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
         hipRaw === null
           ? null
           : roundTo(isImperial ? inToCm(hipRaw) : hipRaw, 1),
+      extraMeasCm: {
+        shouldersCm: (() => {
+          const v = parsePositiveFloat(extraMeas.shouldersCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        chestCm: (() => {
+          const v = parsePositiveFloat(extraMeas.chestCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        leftArmCm: (() => {
+          const v = parsePositiveFloat(extraMeas.leftArmCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        rightArmCm: (() => {
+          const v = parsePositiveFloat(extraMeas.rightArmCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        leftForearmCm: (() => {
+          const v = parsePositiveFloat(extraMeas.leftForearmCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        rightForearmCm: (() => {
+          const v = parsePositiveFloat(extraMeas.rightForearmCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        leftThighCm: (() => {
+          const v = parsePositiveFloat(extraMeas.leftThighCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        rightThighCm: (() => {
+          const v = parsePositiveFloat(extraMeas.rightThighCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        leftCalfCm: (() => {
+          const v = parsePositiveFloat(extraMeas.leftCalfCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+        rightCalfCm: (() => {
+          const v = parsePositiveFloat(extraMeas.rightCalfCm);
+          return v === null ? null : roundTo(isImperial ? inToCm(v) : v, 1);
+        })(),
+      },
     };
   }, [
     unit,
@@ -420,6 +651,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     neckText,
     hipText,
     goal,
+    extraMeas,
   ]);
 
   const referenceDate = useMemo(
@@ -443,6 +675,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
           waistCm: canonical.waistCm,
           neckCm: canonical.neckCm,
           hipCm: canonical.hipCm,
+      ...canonical.extraMeasCm,
         },
         referenceDate,
       ),
@@ -516,6 +749,9 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       waistText,
       neckText,
       hipText,
+      measurementChoice,
+      measurementMode,
+      extraMeas,
     }),
     [
       unit,
@@ -548,6 +784,9 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       waistText,
       neckText,
       hipText,
+      measurementChoice,
+      measurementMode,
+      extraMeas,
     ],
   );
 
@@ -645,6 +884,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     setWaistText(d.waistCm !== null ? formatNum(isImp ? cmToIn(d.waistCm) : d.waistCm, 1) : "");
     setNeckText(d.neckCm !== null ? formatNum(isImp ? cmToIn(d.neckCm) : d.neckCm, 1) : "");
     setHipText(d.hipCm !== null ? formatNum(isImp ? cmToIn(d.hipCm) : d.hipCm, 1) : "");
+    setExtraMeas(extraMeasFromCanonical(d, isImp));
   }, []);
 
   const applyOnboardingDraft = useCallback((d: OnboardingDraft) => {
@@ -678,6 +918,26 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     setWaistText(d.waistText);
     setNeckText(d.neckText);
     setHipText(d.hipText);
+    if (d.extraMeas) {
+      setExtraMeas((prev) => {
+        const next = { ...prev };
+        for (const key of EXTRA_MEASUREMENT_KEYS) {
+          const val = d.extraMeas?.[key];
+          if (typeof val === "string") next[key] = val;
+        }
+        return next;
+      });
+    }
+    if (
+      d.measurementChoice === "ask" ||
+      d.measurementChoice === "yes" ||
+      d.measurementChoice === "skip"
+    ) {
+      setMeasurementChoice(d.measurementChoice);
+    }
+    if (d.measurementMode && typeof d.measurementMode === "object") {
+      setMeasurementMode(d.measurementMode);
+    }
   }, []);
 
   const saveProfileFn = useCallback(async (payload: ProfileInput) => {
@@ -741,6 +1001,16 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
       waistCm: initial.waistCm,
       neckCm: initial.neckCm,
       hipCm: initial.hipCm,
+      shouldersCm: initial.shouldersCm,
+      chestCm: initial.chestCm,
+      leftArmCm: initial.leftArmCm,
+      rightArmCm: initial.rightArmCm,
+      leftForearmCm: initial.leftForearmCm,
+      rightForearmCm: initial.rightForearmCm,
+      leftThighCm: initial.leftThighCm,
+      rightThighCm: initial.rightThighCm,
+      leftCalfCm: initial.leftCalfCm,
+      rightCalfCm: initial.rightCalfCm,
     });
   }, [initial, effectiveTimezone]);
 
@@ -805,6 +1075,7 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
     setHipText(
       d.hipCm !== null ? formatNum(isImp ? cmToIn(d.hipCm) : d.hipCm, 1) : "",
     );
+    setExtraMeas(extraMeasFromCanonical(d, isImp));
   }, []);
 
   // Hydrate any offline/unsaved draft once on mount (async timer keeps React 19 happy)
@@ -1652,70 +1923,248 @@ export function ProfileForm({ mode, userId, initial, todayIso }: ProfileFormProp
         {/* Section 5: Optional tape baseline (onboarding only) */}
         {mode === "onboarding" ? (
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
-            <div className="flex items-center gap-2">
-              <Ruler className="h-4 w-4 text-viora-amber" />
-              <h2 className="text-base font-semibold tracking-tight">
-                5. Baseline Tape Measurements{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </h2>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Ruler className="h-4 w-4 text-viora-amber" />
+                  <h2 className="text-base font-semibold tracking-tight">
+                    5. Body Measurements{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </h2>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Track up to 13 sites including shoulders, chest, arms,
+                  forearms, and legs. Add only what you know &mdash; you can
+                  always update or add more parts later in{" "}
+                  <Link
+                    href="/measurements"
+                    className="font-medium text-foreground underline underline-offset-2"
+                  >
+                    /measurements
+                  </Link>
+                  .
+                </p>
+              </div>
+              {measurementChoice === "yes" ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSkipAllSitesInList}
+                  >
+                    Skip all
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSkipAllMeasurements}
+                  >
+                    Hide section
+                  </Button>
+                </div>
+              ) : null}
             </div>
-            <p className="text-xs text-muted-foreground">
-              Add waist and neck (plus hip for female estimates) to unlock U.S.
-              Navy body-fat % right away. You can log full 12-point measurements
-              later.
-            </p>
 
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <label htmlFor="waist" className={LABEL_CLASS}>
-                  Waist ({lengthUnitLabel})
-                </label>
-                <input
-                  id="waist"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={waistText}
-                  onChange={(e) => setWaistText(e.target.value)}
-                  placeholder={unit === "IMPERIAL" ? "32" : "81"}
-                  className={`${FIELD_CLASS} font-mono tabular-nums`}
-                />
+            {measurementChoice === "ask" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-4 py-3.5">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground">
+                    Would you like to add any measurements now?
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Pick only the body parts you know and skip the rest.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setMeasurementChoice("yes")}
+                  >
+                    Yes, choose measurements
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSkipAllMeasurements}
+                  >
+                    Skip for now
+                  </Button>
+                </div>
               </div>
+            ) : measurementChoice === "skip" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/40 px-4 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Skipped for now &mdash; no measurements saved yet. You can add
+                  or update any site later in /measurements.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMeasurementChoice("yes")}
+                >
+                  Add measurements
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {(() => {
+                  let enteredCount = 0;
+                  let skippedCount = 0;
+                  for (const f of MEASUREMENT_FIELDS) {
+                    if (getMeasText(f.key).trim().length > 0) enteredCount += 1;
+                    else if (measurementMode[f.key] === "skip") skippedCount += 1;
+                  }
+                  const remainingCount =
+                    MEASUREMENT_FIELDS.length - enteredCount - skippedCount;
+                  return (
+                    <p className="text-xs text-muted-foreground">
+                      <span className="font-mono font-medium text-viora-emerald">
+                        {enteredCount}
+                      </span>{" "}
+                      entered &middot;{" "}
+                      <span className="font-mono font-medium text-foreground">
+                        {skippedCount}
+                      </span>{" "}
+                      skipped &middot;{" "}
+                      <span className="font-mono font-medium text-foreground">
+                        {remainingCount}
+                      </span>{" "}
+                      undecided
+                    </p>
+                  );
+                })()}
 
-              <div className="space-y-1.5">
-                <label htmlFor="neck" className={LABEL_CLASS}>
-                  Neck ({lengthUnitLabel})
-                </label>
-                <input
-                  id="neck"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={neckText}
-                  onChange={(e) => setNeckText(e.target.value)}
-                  placeholder={unit === "IMPERIAL" ? "15" : "38"}
-                  className={`${FIELD_CLASS} font-mono tabular-nums`}
-                />
-              </div>
+                {MEASUREMENT_GROUPS.map((group) => {
+                  const groupFields = MEASUREMENT_FIELDS.filter(
+                    (f) => f.group === group.key,
+                  );
+                  return (
+                    <div
+                      key={group.key}
+                      className="space-y-2.5 rounded-xl border border-border bg-background/40 p-3.5"
+                    >
+                      <div>
+                        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">
+                          {group.title}
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground">
+                          {group.hint}
+                        </p>
+                      </div>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {groupFields.map((field) => {
+                          const val = getMeasText(field.key);
+                          const modeState = measurementMode[field.key];
+                          const err = fieldErrors[field.key];
+                          const isEntering =
+                            val.trim().length > 0 ||
+                            modeState === "enter" ||
+                            Boolean(err);
+                          const isSkipped =
+                            !isEntering && modeState === "skip";
+                          const ph = MEASUREMENT_PLACEHOLDERS[field.key];
 
-              <div className="space-y-1.5">
-                <label htmlFor="hip" className={LABEL_CLASS}>
-                  Hip ({lengthUnitLabel})
-                </label>
-                <input
-                  id="hip"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  value={hipText}
-                  onChange={(e) => setHipText(e.target.value)}
-                  placeholder={unit === "IMPERIAL" ? "38" : "96"}
-                  className={`${FIELD_CLASS} font-mono tabular-nums`}
-                />
+                          return (
+                            <div
+                              key={field.key}
+                              className="space-y-1.5 rounded-lg border border-border bg-card/60 px-3 py-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                {isEntering ? (
+                                  <label
+                                    htmlFor={`onb-meas-${field.key}`}
+                                    className="text-xs font-medium text-foreground"
+                                  >
+                                    {field.label} ({lengthUnitLabel})
+                                  </label>
+                                ) : (
+                                  <span className="text-xs font-medium text-foreground">
+                                    {field.label} ({lengthUnitLabel})
+                                  </span>
+                                )}
+                                {isSkipped ? (
+                                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                    Skipped
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              {isEntering ? (
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    id={`onb-meas-${field.key}`}
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.1"
+                                    value={val}
+                                    onChange={(e) =>
+                                      setMeasText(field.key, e.target.value)
+                                    }
+                                    placeholder={
+                                      unit === "IMPERIAL"
+                                        ? ph.imperial
+                                        : ph.metric
+                                    }
+                                    className={`${FIELD_CLASS} h-9 flex-1 font-mono tabular-nums`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectSiteMode(field.key, "skip")
+                                    }
+                                    className="h-9 shrink-0 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                  >
+                                    Skip
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectSiteMode(field.key, "enter")
+                                    }
+                                    className="h-8 rounded-md border border-primary/40 bg-primary/10 text-xs font-medium text-viora-emerald transition-colors hover:bg-primary/15"
+                                  >
+                                    Enter
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSelectSiteMode(field.key, "skip")
+                                    }
+                                    className={`h-8 rounded-md border text-xs font-medium transition-colors ${
+                                      isSkipped
+                                        ? "border-primary bg-primary/15 text-viora-emerald"
+                                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    {isSkipped ? "Skipped" : "Skip"}
+                                  </button>
+                                </div>
+                              )}
+
+                              {err ? (
+                                <p className="text-xs text-viora-coral">
+                                  {err}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+            )}
           </section>
         ) : (
           <p className="rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs text-muted-foreground">

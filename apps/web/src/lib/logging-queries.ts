@@ -453,6 +453,7 @@ export interface MeasurementEntryItem {
   neckCm: number | null;
   hipCm: number | null;
   chestCm: number | null;
+  shouldersCm: number | null;
   leftArmCm: number | null;
   rightArmCm: number | null;
   leftForearmCm: number | null;
@@ -521,6 +522,7 @@ export async function getMeasurementsPageData(
     neckCm: row.neckCm,
     hipCm: row.hipCm,
     chestCm: row.chestCm,
+    shouldersCm: row.shouldersCm,
     leftArmCm: row.leftArmCm,
     rightArmCm: row.rightArmCm,
     leftForearmCm: row.leftForearmCm,

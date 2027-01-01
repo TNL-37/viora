@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  Pencil,
   RotateCcw,
   Ruler,
   Scale,
@@ -52,6 +53,7 @@ interface MeasurementPayload {
   neckCm: number | null;
   hipCm: number | null;
   chestCm: number | null;
+  shouldersCm: number | null;
   leftArmCm: number | null;
   rightArmCm: number | null;
   leftForearmCm: number | null;
@@ -71,7 +73,7 @@ const GROUPS = [
   {
     key: "upper" as const,
     title: "Upper Body",
-    description: "Track chest, arms, and forearms symmetrically.",
+    description: "Track shoulders, chest, arms, and forearms.",
   },
   {
     key: "lower" as const,
@@ -97,6 +99,7 @@ function createEmptyValues(): Record<MeasurementFieldKey, string> {
     neckCm: "",
     hipCm: "",
     chestCm: "",
+    shouldersCm: "",
     leftArmCm: "",
     rightArmCm: "",
     leftForearmCm: "",
@@ -173,6 +176,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
   const [activeId, setActiveId] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const epochRef = useRef(0);
+  const recordHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -355,6 +359,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
         neckCm: parsedByKey.neckCm,
         hipCm: parsedByKey.hipCm,
         chestCm: parsedByKey.chestCm,
+        shouldersCm: parsedByKey.shouldersCm,
         leftArmCm: parsedByKey.leftArmCm,
         rightArmCm: parsedByKey.rightArmCm,
         leftForearmCm: parsedByKey.leftForearmCm,
@@ -420,6 +425,35 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
     setValues(createEmptyValues());
     setFieldErrors({});
     setFeedback(null);
+  }
+
+  function handleEditEntry(entry: MeasurementEntryItem) {
+    const next = createEmptyValues();
+    for (const field of MEASUREMENT_FIELDS) {
+      const val = entry[field.key];
+      if (val !== null) {
+        const displayVal =
+          unitSystem === "IMPERIAL"
+            ? roundTo(cmToIn(val), 1)
+            : roundTo(val, 1);
+        next[field.key] = String(displayVal);
+      }
+    }
+    epochRef.current += 1;
+    autoSave.cancel();
+    activeIdRef.current = entry.id;
+    setActiveId(entry.id);
+    setMeasuredDate(entry.measuredDate);
+    setValues(next);
+    setFieldErrors({});
+    setFeedback({
+      kind: "ok",
+      text: `Editing ${formatShortDateLabel(entry.measuredDate)} — update existing sites or add any other body part to auto-save.`,
+    });
+    recordHeadingRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   }
 
   function handleDelete(id: string) {
@@ -495,7 +529,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
           ) : (
             <p className="text-xs leading-relaxed text-muted-foreground">
               {profile.sex === "OTHER"
-                ? "U.S. Navy equations only define male/female offsets. You can still track all 12 sites, BMI, WHtR, and WHR."
+                ? "U.S. Navy equations only define male/female offsets. You can still track all 13 sites, BMI, WHtR, and WHR."
                 : profile.sex === "FEMALE"
                   ? "Log waist, neck, and hip measurements to estimate body-fat %."
                   : "Log waist and neck measurements to estimate body-fat %."}
@@ -624,7 +658,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-base font-semibold tracking-tight">
+              <h2 ref={recordHeadingRef} className="text-base font-semibold tracking-tight">
                 Record Measurements ({lengthUnit})
               </h2>
               <SaveStatus
@@ -944,7 +978,22 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
                     </div>
                   </div>
 
-                  <button
+                  <div className="flex shrink-0 items-center gap-1.5">
+  <button
+    type="button"
+    onClick={() => handleEditEntry(entry)}
+    disabled={isDeleting}
+    aria-label={`Edit or add measurements for ${formatShortDateLabel(entry.measuredDate)}`}
+    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+      entry.id === activeId
+        ? "border-viora-emerald/50 bg-viora-emerald/15 text-viora-emerald"
+        : "border-border bg-background text-muted-foreground hover:text-foreground"
+    }`}
+  >
+    <Pencil className="h-3.5 w-3.5" />
+    <span>{entry.id === activeId ? "Editing" : "Edit / add"}</span>
+  </button>
+  <button
                     type="button"
                     onClick={() => handleDelete(entry.id)}
                     disabled={isDeleting && deletingId === entry.id}
@@ -953,6 +1002,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
+</div>
                 </li>
               );
             })}

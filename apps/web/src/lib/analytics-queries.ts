@@ -530,6 +530,7 @@ export async function buildUserExportJson(userId: string, scope: ExportScope) {
               neckCm: true,
               hipCm: true,
               chestCm: true,
+              shouldersCm: true,
               leftArmCm: true,
               rightArmCm: true,
               leftForearmCm: true,

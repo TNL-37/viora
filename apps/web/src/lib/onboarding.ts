@@ -206,6 +206,16 @@ export const profileInputSchema = z.object({
   waistCm: z.number().finite().min(40).max(200).nullable(),
   neckCm: z.number().finite().min(20).max(80).nullable(),
   hipCm: z.number().finite().min(50).max(200).nullable(),
+  shouldersCm: z.number().finite().min(60).max(200).nullable(),
+  chestCm: z.number().finite().min(50).max(200).nullable(),
+  leftArmCm: z.number().finite().min(15).max(70).nullable(),
+  rightArmCm: z.number().finite().min(15).max(70).nullable(),
+  leftForearmCm: z.number().finite().min(12).max(50).nullable(),
+  rightForearmCm: z.number().finite().min(12).max(50).nullable(),
+  leftThighCm: z.number().finite().min(25).max(110).nullable(),
+  rightThighCm: z.number().finite().min(25).max(110).nullable(),
+  leftCalfCm: z.number().finite().min(20).max(70).nullable(),
+  rightCalfCm: z.number().finite().min(20).max(70).nullable(),
 });
 
 export type ProfileInput = z.infer<typeof profileInputSchema>;

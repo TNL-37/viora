@@ -159,25 +159,45 @@ export async function saveProfileAction(
           }
         }
 
-          if (
-            data.waistCm !== null ||
-            data.neckCm !== null ||
-            data.hipCm !== null
-          ) {
-            const measurementCount = await tx.bodyMeasurement.count({
-              where: { userId },
+        if (
+          data.waistCm !== null ||
+          data.neckCm !== null ||
+          data.hipCm !== null ||
+          data.shouldersCm !== null ||
+          data.chestCm !== null ||
+          data.leftArmCm !== null ||
+          data.rightArmCm !== null ||
+          data.leftForearmCm !== null ||
+          data.rightForearmCm !== null ||
+          data.leftThighCm !== null ||
+          data.rightThighCm !== null ||
+          data.leftCalfCm !== null ||
+          data.rightCalfCm !== null
+        ) {
+          const measurementCount = await tx.bodyMeasurement.count({
+            where: { userId },
+          });
+          if (measurementCount === 0) {
+            await tx.bodyMeasurement.create({
+              data: {
+                userId,
+                waistCm: data.waistCm,
+                neckCm: data.neckCm,
+                hipCm: data.hipCm,
+                shouldersCm: data.shouldersCm,
+                chestCm: data.chestCm,
+                leftArmCm: data.leftArmCm,
+                rightArmCm: data.rightArmCm,
+                leftForearmCm: data.leftForearmCm,
+                rightForearmCm: data.rightForearmCm,
+                leftThighCm: data.leftThighCm,
+                rightThighCm: data.rightThighCm,
+                leftCalfCm: data.leftCalfCm,
+                rightCalfCm: data.rightCalfCm,
+              },
             });
-            if (measurementCount === 0) {
-              await tx.bodyMeasurement.create({
-                data: {
-                  userId,
-                  waistCm: data.waistCm,
-                  neckCm: data.neckCm,
-                  hipCm: data.hipCm,
-                },
-              });
-            }
           }
+        }
         }
       },
       { maxWait: 10000, timeout: 15000 },

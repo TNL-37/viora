@@ -29,6 +29,7 @@ export interface MeasurementFieldDef {
     | "neckCm"
     | "hipCm"
     | "chestCm"
+    | "shouldersCm"
     | "leftArmCm"
     | "rightArmCm"
     | "leftForearmCm"
@@ -44,6 +45,7 @@ export const ANALYTICS_MEASUREMENT_FIELDS: readonly MeasurementFieldDef[] = [
   { key: "waistCm", label: "Waist" },
   { key: "hipCm", label: "Hip" },
   { key: "chestCm", label: "Chest" },
+  { key: "shouldersCm", label: "Shoulders" },
   { key: "neckCm", label: "Neck" },
   { key: "leftArmCm", label: "Left Arm" },
   { key: "rightArmCm", label: "Right Arm" },

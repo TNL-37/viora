@@ -71,6 +71,16 @@ export default async function OnboardingPage() {
     waistCm: latestMeasurement?.waistCm ?? null,
     neckCm: latestMeasurement?.neckCm ?? null,
     hipCm: latestMeasurement?.hipCm ?? null,
+    shouldersCm: latestMeasurement?.shouldersCm ?? null,
+    chestCm: latestMeasurement?.chestCm ?? null,
+    leftArmCm: latestMeasurement?.leftArmCm ?? null,
+    rightArmCm: latestMeasurement?.rightArmCm ?? null,
+    leftForearmCm: latestMeasurement?.leftForearmCm ?? null,
+    rightForearmCm: latestMeasurement?.rightForearmCm ?? null,
+    leftThighCm: latestMeasurement?.leftThighCm ?? null,
+    rightThighCm: latestMeasurement?.rightThighCm ?? null,
+    leftCalfCm: latestMeasurement?.leftCalfCm ?? null,
+    rightCalfCm: latestMeasurement?.rightCalfCm ?? null,
   };
 
   const todayIso = new Date().toISOString().slice(0, 10);

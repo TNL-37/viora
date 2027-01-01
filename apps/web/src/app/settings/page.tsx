@@ -75,6 +75,16 @@ export default async function SettingsPage({
     waistCm: null,
     neckCm: null,
     hipCm: null,
+    shouldersCm: null,
+    chestCm: null,
+    leftArmCm: null,
+    rightArmCm: null,
+    leftForearmCm: null,
+    rightForearmCm: null,
+    leftThighCm: null,
+    rightThighCm: null,
+    leftCalfCm: null,
+    rightCalfCm: null,
   };
 
   const todayIso = new Date().toISOString().slice(0, 10);

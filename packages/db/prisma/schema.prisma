@@ -169,6 +169,7 @@ model BodyMeasurement {
   neckCm         Float?
   hipCm          Float?
   chestCm        Float?
+  shouldersCm    Float?
   leftArmCm      Float?
   rightArmCm     Float?
   leftForearmCm  Float?
