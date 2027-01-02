@@ -672,7 +672,7 @@ export function MeasurementsWorkspace({ data }: { data: MeasurementsPageData }) 
             <p className="text-xs text-muted-foreground">
               {activeId
                 ? "All edits sync into this session row automatically. Click New entry when starting a different check-in."
-                : "Type any valid measurement and it auto-saves to Neon in canonical cm."}
+                : "Type any valid measurement and it auto-saves in canonical cm."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

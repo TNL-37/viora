@@ -1083,7 +1083,7 @@ export function LogsWorkspace({ data }: { data: LogsPageData }) {
             <p className="text-[11px] text-muted-foreground">
               {activeWeightId
                 ? "Editing this entry updates it in place. Click New to log another weigh-in."
-                : "Type a valid weight and it syncs to Neon automatically."}
+                : "Type a valid weight and it syncs automatically."}
             </p>
 
             <StatusBanner feedback={weightFeedback} />

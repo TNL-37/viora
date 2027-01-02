@@ -104,9 +104,7 @@ export default async function SettingsPage({
         <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-viora-emerald/40 bg-viora-emerald/10 px-4 py-3 text-sm text-viora-emerald">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Onboarding complete. Your profile and starting baseline are saved to
-            Neon &mdash; jump into Daily Logs or Measurements anytime above, or
-            adjust any target below.
+            Onboarding complete. Your profile and starting baseline are saved &mdash; jump into Daily Logs or Measurements anytime above, or adjust any target below.
           </span>
         </div>
       ) : showSaved ? (

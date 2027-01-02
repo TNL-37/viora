@@ -40,16 +40,16 @@ Evidence-based fitness, nutrition, meal planning, and health intelligence platfo
 | `/analytics` | Interactive `14D` / `30D` / `90D` / `1Y` charts (weight trend, macros, e1RM, muscle volume, readiness, deltas) |
 | `/coach` | Grounded AI Coach backed by live `@viora/engine` metrics, persisted chat, evidence bullets, and youth safety rules |
 | `/dashboard` | Live command hub: readiness, EMA trend weight, macros, 7-day volume, meal plan status, quick logs, and skipped-setup banner |
-| `/feedback` | App route (`apps/web/src/app/feedback/page.tsx`) |
+| `/feedback` | Private feedback form for bug reports, math questions, and feature ideas (sign-in required) |
 | `/login` | Authentication (Google OAuth via NextAuth v5) |
 | `/logs` | Daily weight (EMA trend), water, sleep, and check-in logs with auto-save |
 | `/measurements` | 13-site body measurements, U.S. Navy body-fat %, WHtR, WHR, L/R symmetry checks, and history Edit / add workflow |
 | `/nutrition` | Local food DB + live Open Food Facts lookup, Gemini text estimation, and Food Photo Vision scanning |
 | `/onboarding` | Optional setup wizard with one-click Skip for now and selective 13-site measurement entry |
 | `/planner` | 7-day meal planner calibrated to Adaptive TDEE/targets, swaps, 1-click logging, grocery list, copy, and print view |
-| `/privacy` | App route (`apps/web/src/app/privacy/page.tsx`) |
+| `/privacy` | Privacy Policy covering account data, Neon PostgreSQL storage, and user controls |
 | `/settings` | Auto-saving profile preferences, null-safe skipped fields, backup downloads, and DELETE-confirmed account removal |
-| `/terms` | App route (`apps/web/src/app/terms/page.tsx`) |
+| `/terms` | Terms of Use for VIORA and educational fitness estimates |
 | `/workouts` | Exercise library, equipment/injury safety filters, starter splits, live set logging, PR detection, and overload guidance |
 
 ### API Routes (3)
