@@ -150,6 +150,7 @@ npm run dev
 
 ## Recent Changes
 
+- `7af73e4` — docs(readme): expand README with architecture, routes, 13-site matrix, env vars, and CI
 - `71bb7f6` — feat(measurements): add shoulders, selective onboarding entry, and history editing
 - `1c6faf3` — feat(onboarding): add one-click skip-all setup for new accounts
 - `04c3a78` — feat(onboarding): allow skipping unknown metrics and revalidate settings targets
@@ -157,7 +158,6 @@ npm run dev
 - `7bb892a` — perf(web): enable router staleTimes, parallelize query waterfalls, deduplicate logs
 - `47cf90f` — perf(web): throttle passive focus refreshes, skip signed-out auth lookups, cache icons
 - `982012f` — perf(deploy): pin Vercel functions to sin1 and reuse production pg pool
-- `030bec1` — feat(branding): apply Peaked Metabolic V icon across PWA, favicons, OG image, and app UI
 
 ## Licensing
 
